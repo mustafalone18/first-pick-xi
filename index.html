@@ -145,6 +145,8 @@ details{border-bottom:1px solid var(--line)}summary{cursor:pointer;padding:11px 
 
 .twl{padding:12px 14px;margin-bottom:12px;font-size:15px}.twl .part{color:var(--ink)}
 .twl .part{grid-template-columns:48px minmax(0,1fr) 74px}.twl .part div{background:var(--line)}.twl .part div i{background:var(--redbg)}
+
+ul.plain{list-style:none;margin:0;padding:0}ul.plain li{padding:8px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.4}details summary{cursor:pointer;color:var(--mute);padding:6px 0}details p{margin:6px 0}.dl h3{margin-top:18px}
 </style>
 </head>
 <body>
@@ -4168,12 +4170,12 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         idx = [idx[0], idx[m - 1], ...idx.slice(1, m - 1)];
       }
       let day = 0;
-      while (Math.min(...tab.map((t) => t.p)) < opt.games) {
+      const days = Math.max(1, Math.round(opt.games / Math.max(1, n - 1))) * round.length;
+      while (day < days) {
         const l = round[day % round.length], flip = Math.floor(day / round.length) % 2;
         day++;
         for (const [x, y] of l) {
           const a = flip ? y : x, b = flip ? x : y;
-          if (row(a).p >= opt.games && row(b).p >= opt.games) continue;
           count(play(a, b, "Round " + day));
         }
       }
@@ -4365,26 +4367,127 @@ var _a, _b;
     if (seat.relax || seat.sq.length >= 11 || avail(seat).some((p) => !why(seat, p))) return;
     seat.relax = 1;
     if (!seat.cpu) toast("No legal player was left, so the squad limits are lifted for you.");
-  }, twistFor2 = function(day, P, R) {
-    if (!day || day < TW0) return null;
+  }, twistsFor2 = function(day, P, R) {
+    if (!day || day < TW0) return [];
     const id = day + P.key;
     if (twC[id]) return twC[id];
-    const L = E.filterPool(P, R), top = L.slice().sort((x, y) => y.OV - x.OV).slice(0, 11), h = E.hash(day + "/twist");
-    const opts = TWS.filter((t) => t[0] !== "c1" || P.fmt !== "t20" && top.reduce((s, p) => s + p.c1, 0) >= 60), [k, name, short, step0] = opts[h % opts.length];
-    const star = top.reduce((s, p) => s + (p[k] || 0), 0), raw = star * (0.5 + (h >>> 8) % 16 / 100), step2 = raw < step0 * 6 ? Math.max(1, step0 / 5) : step0, cap = Math.max(step2, Math.round(raw / step2) * step2);
-    const vals = L.map((p) => p[k] || 0).sort((x, y) => x - y);
-    return twC[id] = { k, name, short, cap, star, q: vals[Math.floor(vals.length * 0.15)] || 0 };
-  }, twProbe2 = function(d) {
-    const t = twistFor2(d, POOL, G.R);
-    return t && [t.short, t.cap, t.star, t.q, G.pool, twUsed(G.seats[0], t), G.seats[0].relax || 0].join(" ");
+    const L = E.filterPool(P, R), top = L.slice().sort((x, y) => y.OV - x.OV).slice(0, 11), h = E.hash(day + "/twist"), lim = P.fmt !== "test", f1 = (h >>> 8) % 16 / 100;
+    const sum = (l, v) => l.reduce((s, p) => s + v(p), 0), pct = (l, v, q) => {
+      const s = l.map(v).sort((x, y) => x - y);
+      return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * q))] : 0;
+    }, nice = (x, st2) => Math.max(st2, Math.round(x / st2) * st2);
+    const bats = L.filter((p) => p.role !== "BWL" && p.avg > 0 && p.r >= pct(L, (x) => x.r, 0.35)), bowl = L.filter((p) => p.bowls && p.w >= Math.max(10, pct(L.filter((x) => x.bowls), (x) => x.w, 0.3)));
+    const out = [], add = (t) => {
+      if (!t) return;
+      t.q = t.kind === "max" ? pct(L, t.v, 0.15) : 0;
+      if (t.kind === "each") {
+        const grp = (seat) => {
+          const c = {};
+          sqOf(seat).forEach((p) => {
+            const k = t.key(p);
+            if (k) c[k] = (c[k] || 0) + 1;
+          });
+          return c;
+        };
+        t.grp = grp;
+      }
+      t.fmt = t.fmt || ((n) => fmt(Math.round(n)));
+      out.push(t);
+    };
+    const total = (k, name, short, st2) => {
+      const star = sum(top, (p) => p[k] || 0);
+      if (star < st2 * 4) return null;
+      const cap = nice(star * (0.5 + f1), star * 0.55 < st2 * 6 ? Math.max(1, st2 / 5) : st2);
+      return { kind: "max", v: (p) => p[k] || 0, cap, short, head: `Your XI's ${name} cannot add up to more than <b>${fmt(cap)}</b>.`, why: `The eleven highest-rated players have ${fmt(star)} between them.` };
+    };
+    const mean = (k, name, short, lo, dp) => {
+      const star = sum(top, (p) => p[k] || 0) / 11, m = Math.round(star * (lo + f1 / 2) * (dp ? 10 : 1)) / (dp ? 10 : 1), cap = Math.round(m * 11 * 10) / 10;
+      return { kind: "max", v: (p) => p[k] || 0, cap, short, fmt: (n) => n.toFixed(dp ? 1 : 0), head: `The ${name} of your eleven players cannot average more than <b>${m.toFixed(dp ? 1 : 0)}</b>, which is ${cap.toFixed(dp ? 1 : 0)} added together.`, why: `The eleven highest-rated players average ${star.toFixed(dp ? 1 : 0)}.` };
+    };
+    const few = (test, group, label, short, th) => {
+      const inTop = top.filter(test).length, n = Math.max(1, Math.round(inTop * (0.3 + f1)));
+      if (inTop < n + 2 || L.filter((p) => !test(p)).length < 60) return null;
+      return { kind: "max", v: (p) => test(p) ? 1 : 0, cap: n, short, head: `No more than <b>${n}</b> ${group} with ${label}.`, why: `${inTop} of the eleven highest-rated players would count.` };
+    };
+    const need = (test, n, label, short) => L.filter(test).length < 40 ? null : { kind: "min", v: (p) => test(p) ? 1 : 0, cap: n, short, head: `At least <b>${n}</b> of your eleven must be ${label}.`, why: "" };
+    const tAvg = Math.round(pct(bats, (p) => p.avg, 0.82)), tBav = Math.round(pct(bowl, (p) => p.bavg, 0.2)), tEc = Math.round(pct(bowl, (p) => p.ec, 0.2) * 10) / 10, tSr = Math.round(pct(bats, (p) => p.sr, 0.8)), tM = Math.max(5, Math.round(pct(L, (p) => p.m, 0.3))), tVet = nice(pct(L, (p) => p.m, 0.85), 10), tW = nice(pct(bowl, (p) => p.w, 0.85), 10);
+    const menu = [
+      () => total("r", "career runs", "runs", 1e3),
+      () => total("w", "career wickets", "wickets", 50),
+      () => total("m", "career matches", "matches", 50),
+      () => lim && P.fmt === "t20" ? null : total("c1", "career hundreds", "hundreds", 5),
+      () => mean("avg", "batting averages", "batting average", 0.78, 1),
+      () => lim ? mean("sr", "strike rates", "strike rate", 0.86, 0) : null,
+      () => few((p) => p.role !== "BWL" && p.avg >= tAvg, "players", `a batting average of ${tAvg} or more`, `${tAvg}+ averages`),
+      () => few((p) => p.bowls && p.w >= 10 && p.bavg > 0 && p.bavg < tBav, "bowlers", `a bowling average under ${tBav}`, `sub-${tBav} bowlers`),
+      () => lim ? few((p) => p.bowls && p.w >= 10 && p.ec > 0 && p.ec < tEc, "bowlers", `an economy rate under ${tEc.toFixed(1)}`, `sub-${tEc.toFixed(1)} economies`) : null,
+      () => lim ? few((p) => p.role !== "BWL" && p.sr >= tSr, "players", `a strike rate of ${tSr} or more`, `${tSr}+ strike rates`) : null,
+      () => few((p) => p.m >= tVet, "players", `${tVet} or more matches`, `${tVet}-match veterans`),
+      () => few((p) => p.w >= tW, "players", `${tW} or more wickets`, `${tW}-wicket bowlers`),
+      () => need((p) => p.m < tM, 3, `players with fewer than ${tM} matches`, "short careers"),
+      () => need((p) => p.h === "L", 4, "left-handed batters", "left-handers"),
+      () => need((p) => p.role === "AR", 3, "all-rounders", "all-rounders")
+    ];
+    const decOf = (p) => {
+      const ys = (p.td || []).map((x) => x.y).sort((x, y) => x - y);
+      return ys.length ? ys[ys.length >> 1] + "s" : "";
+    };
+    const each = (key, n, what, short) => {
+      const c = {};
+      L.forEach((p) => {
+        const k = key(p);
+        if (k) c[k] = (c[k] || 0) + 1;
+      });
+      const tc = {};
+      top.forEach((p) => {
+        const k = key(p);
+        tc[k] = (tc[k] || 0) + 1;
+      });
+      if (Object.keys(c).filter((k) => c[k] >= 8).length < 5) return null;
+      return { kind: "each", key, cap: n, short, v: () => 0, head: `No more than <b>${n}</b> players from any one ${what}. Once you have ${n}, that ${what} stops coming up on the spin.`, why: `The eleven highest-rated players include ${Math.max(...Object.values(tc))} from one ${what}.` };
+    };
+    const club2 = P.key === "ipl" || P.key === "lg";
+    menu.push(() => club2 ? null : each((p) => p.c, 3, "country", "one country"), () => club2 ? null : each((p) => p.c, 2, "country", "one country"), () => each(decOf, 3, "decade", "one decade"));
+    const want = h % 4 === 0 ? 2 : 1, st = (h >>> 3) % menu.length, step2 = 1 + (h >>> 14) % (menu.length - 1);
+    for (let k = 0, at = st; k < menu.length * 2 && out.length < want; k++, at = (at + step2) % menu.length) {
+      const t = menu[at]();
+      if (t && !out.some((o) => o.short === t.short) && !(out[0] && out[0].kind === t.kind && t.kind !== "max")) add(t);
+    }
+    return twC[id] = out;
+  }, twBlock2 = function(seat, p) {
+    if (seat.relax) return "";
+    const left = 10 - seat.sq.length;
+    for (const t of twists()) {
+      if (t.kind === "each") {
+        const k = t.key(p);
+        if (k && (t.grp(seat)[k] || 0) >= t.cap) return `Already ${t.cap} from ${k}`;
+        continue;
+      }
+      const u = twUsed(seat, t) + t.v(p);
+      if (t.kind === "max") {
+        if (u > t.cap + 1e-9) return `Over the limit on ${t.short}`;
+        if (u + left * t.q > t.cap + 1e-9) return `Leaves too little room on ${t.short}`;
+      } else if (u + left < t.cap) return `Twist needs ${t.cap - u + t.v(p)} more ${t.short}`;
+    }
+    return "";
   }, twLine2 = function(seat) {
-    const t = twist();
-    if (!t) return "";
-    const u = twUsed(seat, t), left = 11 - seat.sq.length;
-    return `<div class="panel twl"><b>Today's twist.</b> Your XI's ${t.name} cannot add up to more than <b>${fmt(t.cap)}</b>.<div class="part" style="margin-top:6px"><span>Used</span><div><i style="width:${Math.min(100, u / t.cap * 100)}%"></i></div><b>${fmt(u)}</b></div><span class="sm mute">${fmt(Math.max(0, t.cap - u))} left for ${left} more pick${left === 1 ? "" : "s"}.${seat.relax ? " No legal player was left, so the cap is lifted." : ""}</span></div>`;
+    const ts = twists();
+    if (!ts.length) return "";
+    const left = 11 - seat.sq.length;
+    return `<div class="panel twl"><b>Today's twist${ts.length > 1 ? "s" : ""}.</b>${ts.map((t) => {
+      if (t.kind === "each") {
+        const g = Object.entries(t.grp(seat)).sort((x, y) => y[1] - x[1]).slice(0, 4);
+        return `<div style="margin-top:6px">${t.head}<br><span class="sm mute">${g.length ? "So far: " + g.map(([k, c]) => `${esc(k)} ${c}${c >= t.cap ? " (full)" : ""}`).join(", ") + "." : "Nobody picked yet."}</span></div>`;
+      }
+      const u = twUsed(seat, t);
+      return `<div style="margin-top:6px">${t.head}<div class="part" style="margin-top:6px"><span>${t.kind === "max" ? "Used" : "Have"}</span><div><i style="width:${Math.min(100, u / t.cap * 100)}%"></i></div><b>${t.fmt(u)}</b></div><span class="sm mute">${t.kind === "max" ? `${t.fmt(Math.max(0, t.cap - u))} left for ${left} more pick${left === 1 ? "" : "s"}.` : u >= t.cap ? "Met." : `${t.cap - u} more needed from ${left} pick${left === 1 ? "" : "s"}.`}</span></div>`;
+    }).join("")}${seat.relax ? '<p class="sm mute">No legal player was left, so the twist is lifted.</p>' : ""}</div>`;
+  }, twProbe2 = function(d) {
+    d = d || G.day;
+    return G.pool + ": " + twistsFor2(d, POOL, G.R).map((t) => `${t.head.replace(/<[^>]+>/g, "")} [${t.kind} ${t.cap}, now ${t.fmt(twUsed(G.seats[0], t))}, top XI ${t.fmt(E.filterPool(POOL, G.R).slice().sort((x, y) => y.OV - x.OV).slice(0, 11).reduce((s, p) => s + t.v(p), 0))}]`).join(" + ") + (G.seats[0].relax ? " RELAXED" : "");
   }, drawRoom2 = function() {
     const s = cur(), solo = MODES[G.mode].solo, tot = G.seats.length * 11, rd = G.mode === "auction" ? "" : G.mode === "cap" ? `${s.sq.length} of 11 signed` : `Pick ${Math.min(11, s.sq.length + 1)} of 11`;
-    view.innerHTML = `<div class="bar"><div class="wrap"><span class="big" id="who">${G.online && !G.online.solo ? esc(whoText()) : G.mode === "auction" ? "Auction" : esc(s.cpu ? s.team + " picking" : G.seats.length > 1 ? s.name + " to pick" : MODES[G.mode].name)}</span><span>${G.ch ? `<b>Beat ${G.ch.score}.</b> ` : ""}${E.POOLS[G.pool].short}, stats ${G.R.stats ? "on" : "off"}. ${rd}${G.mode === "cap" ? `. <b>${s.purse}</b> left to spend` : G.mode === "spin" || G.mode === "daily" ? `. <b>${s.rr}</b> re-spins left` : ""}${twist() ? `. ${cap1(twist().short)} <b>${fmt(twUsed(s, twist()))}</b> of ${fmt(twist().cap)}` : ""}</span>
+    view.innerHTML = `<div class="bar"><div class="wrap"><span class="big" id="who">${G.online && !G.online.solo ? esc(whoText()) : G.mode === "auction" ? "Auction" : esc(s.cpu ? s.team + " picking" : G.seats.length > 1 ? s.name + " to pick" : MODES[G.mode].name)}</span><span>${G.ch ? `<b>Beat ${G.ch.score}.</b> ` : ""}${E.POOLS[G.pool].short}, stats ${G.R.stats ? "on" : "off"}. ${rd}${G.mode === "cap" ? `. <b>${s.purse}</b> left to spend` : G.mode === "spin" || G.mode === "daily" ? `. <b>${s.rr}</b> re-spins left` : ""}${twists().filter((t) => t.kind !== "each").map((t) => `. ${cap1(t.short)} <b>${t.fmt(twUsed(s, t))}</b> ${t.kind === "max" ? "of" : "of the"} ${t.fmt(t.cap)}${t.kind === "max" ? "" : " needed"}`).join("")}</span>
     <span class="row" style="margin-left:auto">${G.online && !G.online.solo ? !netMine() && cur().remote && G.online.host ? '<button class="tiny" data-a="netauto">Pick for them</button>' : "" : G.mode === "snake" && G.log.some((l) => !G.seats[l.s].cpu) ? '<button class="tiny" data-a="undo">Undo my pick</button>' : ""}${(G.R.clock || G.mode === "auction") && !G.online ? `<button class="tiny" data-a="pause">${UI.paused ? "Continue" : "Pause"}</button>` : ""}<button class="tiny phone" data-a="toxi">See XI</button><button class="tiny" data-a="quit">Quit</button></span></div><div class="clk" id="clk" ${G.R.clock || G.mode === "auction" && G.R.bid ? "" : "hidden"}><div></div></div></div>
   <div class="wrap room"><div class="stackv" id="main"></div><aside class="side" id="side"></aside></div>`;
     drawSide2();
@@ -4994,15 +5097,15 @@ var _a, _b;
     };
     if (!room) return box(ROOM.err ? "<h2>That room could not be reached</h2><p>Check your connection, or ask for the code again.</p>" : `<h2>Finding room ${esc(code)}</h2>`);
     if (!room.meta) return box(`<h2>No room called ${esc(code)}</h2><p>Check the code with whoever made the room.</p>`);
-    const m = room.meta, me = mySeatIn(code, room), solo = MODES[m.mode].solo, host = me >= 0 && room.seats[me].pid === m.host, max = solo ? 6 : 10 - (m.cpus || 0);
-    if (m.v !== EV) return box("<h2>This room is from a different version</h2><p>Refresh the page, then make a new room.</p>");
+    const m = room.meta, me = mySeatIn(code, room), solo = MODES[m.mode].solo, host = me >= 0 && room.seats[me].pid === m.host, max = Math.max(1, 12 - (solo ? 0 : m.cpus || 0));
+    if (m.v !== EV || (m.bv || 1) !== BV) return box("<h2>This room is from a different version</h2><p>Refresh the page, then make a new room.</p>");
     if (ls.get("roomsdone", []).includes(code)) return box("<h2>This room has finished</h2><p>The scores are on the tables. Make a new room for the next draft.</p>");
     if (m.state === "draft") {
       if (me >= 0 && me < m.n) return enterRoom2(code, room, me);
       return box("<h2>This draft has already started</h2><p>Ask the host to make a new room for the next one.</p>");
     }
     const pp = meFirst(locals().filter((p) => !room.seats.some((s) => s.pid === p.id)));
-    view.innerHTML = `<section class="grass"><div class="wrap sec stackv"><p class="sm">${roomLabel(m)}</p><h1>Room ${esc(code)}</h1><p class="lead">${solo ? "Everyone drafts on their own phone from the same draw, then all the XIs meet in one season." : "Everyone picks from one pool on their own phone, turn by turn. A player taken is gone."}</p>
+    view.innerHTML = `<section class="grass"><div class="wrap sec stackv"><p class="sm">${roomLabel(m)}</p><h1>Room ${esc(code)}</h1><p class="lead">${solo ? "Up to 12 people. Everyone drafts on their own phone from the same draw, then all the XIs meet in one season." : "Up to 12 teams. Everyone picks from one pool on their own phone, turn by turn. A player taken is gone."}</p>
     <div class="row">${me >= 0 ? `<button class="onG" data-a="inviteroom">Copy invite</button>` : ""}${host ? `<button class="onG" data-a="startroom" ${!solo && room.seats.length + (m.cpus || 0) < 2 ? "disabled" : ""}>Start the draft</button>` : ""}</div></div></section>
   <div class="wrap sec two"><section class="stackv"><h2>In the room</h2><div>${room.seats.map((s, i) => `<div class="tm"><span class="dot" style="background:${COLS[E.hash(s.pid) % COLS.length]}"></span><span><b>${esc(s.name)}</b>${s.pid === m.host ? ' <span class="mute">host</span>' : ""}${i === me ? ' <span class="mute">you</span>' : ""}</span><span></span><span></span></div>`).join("")}${Array.from({ length: solo ? 0 : m.cpus || 0 }, () => '<div class="tm"><span class="dot" style="background:var(--mute)"></span><span class="mute">Computer team</span><span></span><span></span></div>').join("")}</div>
     <p class="sm mute">${me < 0 ? "" : host ? "Start when everyone is in. Anyone who joins later misses this draft." : "Waiting for the host to start."}</p></section>
@@ -5147,7 +5250,7 @@ var _a, _b;
     store.start();
     remote.sync();
   };
-  var bad = bad2, whoGate = whoGate2, addPerson = addPerson2, perfect = perfect2, shirt = shirt2, slots = slots2, ground = ground2, lineStats = lineStats2, go = go2, newCfg = newCfg2, trouble = trouble2, preset = preset2, unstick = unstick2, twistFor = twistFor2, twProbe = twProbe2, twLine = twLine2, drawRoom = drawRoom2, drawSide = drawSide2, plRow = plRow2, filtered = filtered2, browser = browser2, listHTML = listHTML2, spinFor = spinFor2, drawMain = drawMain2, next = next2, startClock = startClock2, tickClock = tickClock2, take = take2, nextHand = nextHand2, undo = undo2, autofill = autofill2, lock = lock2, setLots = setLots2, lotNext = lotNext2, quick = quick2, lotRun = lotRun2, bid = bid2, pass = pass2, sell = sell2, drawLot = drawLot2, finish = finish2, playSeason = playSeason2, saveRuns = saveRuns2, stumps = stumps2, stars = stars2, finalBox = finalBox2, drawWorm = drawWorm2, scorecard = scorecard2, rankRow = rankRow2, parCtx = parCtx2, ranks = ranks2, deep = deep2, chalBox = chalBox2, runBox = runBox2, h2h = h2h2, importRun = importRun2, copyOut = copyOut2, parseRoom = parseRoom2, drawLobby = drawLobby2, enterRoom = enterRoom2, netAutoIdx = netAutoIdx2, netWrite = netWrite2, netArm = netArm2, netSubmit = netSubmit2, netSeason = netSeason2, startDaily = startDaily2, startChal = startChal2, boot = boot2;
+  var bad = bad2, whoGate = whoGate2, addPerson = addPerson2, perfect = perfect2, shirt = shirt2, slots = slots2, ground = ground2, lineStats = lineStats2, go = go2, newCfg = newCfg2, trouble = trouble2, preset = preset2, unstick = unstick2, twistsFor = twistsFor2, twBlock = twBlock2, twLine = twLine2, twProbe = twProbe2, drawRoom = drawRoom2, drawSide = drawSide2, plRow = plRow2, filtered = filtered2, browser = browser2, listHTML = listHTML2, spinFor = spinFor2, drawMain = drawMain2, next = next2, startClock = startClock2, tickClock = tickClock2, take = take2, nextHand = nextHand2, undo = undo2, autofill = autofill2, lock = lock2, setLots = setLots2, lotNext = lotNext2, quick = quick2, lotRun = lotRun2, bid = bid2, pass = pass2, sell = sell2, drawLot = drawLot2, finish = finish2, playSeason = playSeason2, saveRuns = saveRuns2, stumps = stumps2, stars = stars2, finalBox = finalBox2, drawWorm = drawWorm2, scorecard = scorecard2, rankRow = rankRow2, parCtx = parCtx2, ranks = ranks2, deep = deep2, chalBox = chalBox2, runBox = runBox2, h2h = h2h2, importRun = importRun2, copyOut = copyOut2, parseRoom = parseRoom2, drawLobby = drawLobby2, enterRoom = enterRoom2, netAutoIdx = netAutoIdx2, netWrite = netWrite2, netArm = netArm2, netSubmit = netSubmit2, netSeason = netSeason2, startDaily = startDaily2, startChal = startChal2, boot = boot2;
   "use strict";
   const $ = (s) => document.querySelector(s), view = $("#view"), dlg = $("#dlg");
   dlg.showModal = () => {
@@ -5534,9 +5637,9 @@ var _a, _b;
     return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
   };
   async function dailyStart() {
-    const day = today(), key = dayPool(day), F = FMTX[E.POOLS[key].fmt], tw = twistFor2(day, await pool(key), dailyR(key, true)), pp = locals(), st = ls.get("stats", true), done = board("daily", key, st, day);
+    const day = today(), key = dayPool(day), F = FMTX[E.POOLS[key].fmt], tw = twistsFor2(day, await pool(key), dailyR(key, true)), pp = locals(), st = ls.get("stats", true), done = board("daily", key, st, day);
     const free = meFirst(pp.filter((p) => !done.some((r) => r.pid === p.id))), rank = bestOf(done);
-    view.innerHTML = `<section class="grass"><div class="wrap sec stackv"><p class="sm">Daily draft, ${niceDay(day)}</p><h1>Today's format: ${E.POOLS[key].name}</h1><p class="lead">${F[1]} Players are rated on their ${E.POOLS[key].short} record alone. Everyone gets the same eleven spins, two re-spins and the same rivals.</p>${tw ? `<p class="lead"><b>Today's twist:</b> your XI's ${tw.name} cannot add up to more than ${fmt(tw.cap)}. The eleven highest-rated players have ${fmt(tw.star)} between them, so you cannot pick only stars.</p>` : ""}<p class="sm">Tomorrow: ${E.POOLS[dayPool(tomorrow())].name}${tw ? "" : ", with the first daily twist: a cap on one career total across your XI"}</p></div></section>
+    view.innerHTML = `<section class="grass"><div class="wrap sec stackv"><p class="sm">Daily draft, ${niceDay(day)}</p><h1>Today's format: ${E.POOLS[key].name}</h1><p class="lead">${F[1]} Players are rated on their ${E.POOLS[key].short} record alone. Everyone gets the same eleven spins, two re-spins and the same rivals.</p>${tw.map((t) => `<p class="lead"><b>Today's twist:</b> ${t.head} ${t.why}</p>`).join("")}<p class="sm">Tomorrow: ${E.POOLS[dayPool(tomorrow())].name}${tw.length ? "" : ", with the first daily twist: a restriction on the XI that changes every day"}</p></div></section>
   <div class="wrap sec two"><div class="stackv"><h2>Stats on or off</h2>${statPick(st, "dstats")}<h2>Who is playing?</h2><div class="row">${free.map((p) => `<button class="pri" data-a="daily" data-v="${p.id}">${esc(p.name)}</button>`).join("") || (pp.length ? `<p>Everyone saved here has played today with stats ${st ? "on" : "off"}. Challenge a score to go again.</p>` : "")}</div><p class="sm mute">Your first go counts on the daily table. Later goes count on this draft's own table.</p></div>
   <div class="stackv"><h2>Today's table, stats ${st ? "on" : "off"}</h2>${rank.length ? `<div>${rank.map(rankRow2).join("")}</div>` : '<p class="mute">Be the first to post a score today.</p>'}</div></div>`;
   }
@@ -5578,12 +5681,8 @@ var _a, _b;
   const why = (seat, p) => {
     const b = E.blocked(sqOf(seat), p, rules(seat), ipl());
     if (b) return b;
-    const tw = seat.relax ? null : twist();
-    if (tw) {
-      const u = twUsed(seat, tw) + (p[tw.k] || 0);
-      if (u > tw.cap) return `Over the ${tw.short} cap`;
-      if (u + (10 - seat.sq.length) * tw.q > tw.cap) return `Leaves too few ${tw.short}`;
-    }
+    const tb = twBlock2(seat, p);
+    if (tb) return tb;
     if (G.mode === "cap") {
       const c = E.price(p);
       if (c > seat.purse) return "Over budget";
@@ -5592,9 +5691,9 @@ var _a, _b;
     return "";
   };
   const cur = () => G.seats[G.ord[Math.min(G.turn, G.ord.length - 1)]];
-  const TW0 = "2026-12-25", TWS = [["r", "career runs", "runs", 1e3], ["w", "career wickets", "wickets", 50], ["m", "career matches", "matches", 50], ["c1", "career hundreds", "hundreds", 5]], twC = {};
-  const twist = () => G && G.mode === "daily" ? twistFor2(G.day, POOL, G.R) : null;
-  const twUsed = (seat, t) => sqOf(seat).reduce((s, p) => s + (p[t.k] || 0), 0);
+  const TW0 = "2026-12-25", twC = {};
+  const twists = () => G && G.mode === "daily" ? twistsFor2(G.day, POOL, G.R) : [];
+  const twUsed = (seat, t) => sqOf(seat).reduce((s, p) => s + t.v(p), 0);
   VIEWS.draft = async () => {
     if (!G) return go2("play");
     if (G.phase !== "draft") return go2(phaseRoute());
@@ -5725,8 +5824,8 @@ var _a, _b;
       body = `<p class="mute">Every score from every draft type, format and stats setting in one list. All of them are on the same 1,000-point scale.</p><div class="row">${seg("every", [[false, "Best per person"], [true, "Every score"]], !!UI.every, "tevery")}</div><div>${show.map((x, i) => rankRow2(x, i, true)).join("")}</div>`;
       if (!l.length) body = "";
     } else if (t === "career") {
-      const rows = people().map((p) => ({ p, s: stats(p.id) })).filter((x) => x.s.l.length).map((x) => __spreadProps(__spreadValues({}, x), { rt: x.s.rt })).sort((x, y) => y.rt - x.rt || y.s.avg - x.s.avg), mx = Math.max(1, ...rows.map((x) => Math.abs(x.rt)));
-      body = `<p class="mute">Every draft ever played counts here: every type, format and stats setting, repeats and challenges included. Each score is compared with par, the average score for that exact kind of draft: same type, format, stats setting and daily twist. The rating is how far above or below par you finish on average, held back until you have played about five drafts, so scores from easy and hard drafts are comparable.</p><div>${rows.map((x, i) => `<button class="rk" data-a="person" data-v="${x.p.id}"><span class="num">${i + 1}</span><span><b>${esc(x.p.name)}</b> <span class="mute">${x.s.l.length} draft${x.s.l.length === 1 ? "" : "s"}, average ${x.s.avg}, best ${x.s.best}, ${x.s.win}% of matches won, ${x.s.titles} title${x.s.titles === 1 ? "" : "s"}</span><span class="stackbar"><i style="width:${Math.abs(x.rt) / mx * 100}%;background:${x.rt < 0 ? "var(--mute)" : "var(--redbg)"}"></i></span></span><span class="num">${signed(x.rt)}</span></button>`).join("")}</div>`;
+      const rows = people().map((p) => ({ p, s: stats(p.id) })).filter((x) => x.s.l.length).map((x) => __spreadProps(__spreadValues({}, x), { rt: x.s.rt })).sort((x, y) => y.rt - x.rt || y.s.avg - x.s.avg), mx = 100;
+      body = `<p class="mute">Every draft ever played counts here: every type, format and stats setting, repeats and challenges included. Each score is compared with par, the average score for that exact kind of draft: same type, format, stats setting and daily twist. The rating runs from 0 to 100. 50 means you score exactly par, and it moves slowly until you have played about five drafts, so easy and hard drafts are comparable.</p><div>${rows.map((x, i) => `<button class="rk" data-a="person" data-v="${x.p.id}"><span class="num">${i + 1}</span><span><b>${esc(x.p.name)}</b> <span class="mute">${x.s.l.length} draft${x.s.l.length === 1 ? "" : "s"}, average ${x.s.avg}, best ${x.s.best}, ${x.s.win}% of matches won, ${x.s.titles} title${x.s.titles === 1 ? "" : "s"}</span><span class="stackbar"><i style="width:${x.s.r100}%;background:var(--redbg)"></i></span></span><span class="num">${x.s.r100}</span></button>`).join("")}</div>`;
       if (!rows.length) body = "";
     } else if (t === "all") {
       const tot = people().map((p) => {
@@ -5770,8 +5869,10 @@ var _a, _b;
     const modes = Object.keys(MODES).map((m) => [m, l.filter((r) => r.mode === m)]).filter((x) => x[1].length).map(([m, q]) => [MODES[m].name, Math.max(...q.map((r) => r.score)), q.length]).sort((x, y) => y[1] - x[1]);
     const pools2 = Object.keys(E.POOLS).map((k) => [k, l.filter((r) => r.pool === k)]).filter((x) => x[1].length).map(([k, q]) => [E.POOLS[k].short, Math.round(q.reduce((s, r) => s + r.score, 0) / q.length), q.length]).sort((x, y) => y[1] - x[1]);
     const C = parCtx2(), vs = l.map(C.vs), mean = (q) => q.length ? q.reduce((s, x) => s + x, 0) / q.length : 0, sc = l.map((r) => r.score).sort((x, y) => x - y), tc = l.filter((r) => r.parts && r.parts.length === 3);
+    const rt0 = mean(vs) * l.length / (l.length + 3);
     return {
-      rt: Math.round(mean(vs) * l.length / (l.length + 3)),
+      rt: rt0,
+      r100: l.length ? Math.max(0, Math.min(100, Math.round(50 + 50 * Math.tanh(rt0 / 150)))) : 0,
       vsPar: Math.round(mean(vs)),
       tact: Math.round(mean(tc.map((r) => r.parts[1] + r.parts[2] - C.exp(r.parts[0])))),
       med: sc.length ? sc[sc.length >> 1] : 0,
@@ -5806,10 +5907,10 @@ var _a, _b;
   <div class="wrap sec">${pp.length ? `<div class="ppl">${pp.map((p) => {
       var _a2;
       const s = stats(p.id);
-      return `<article class="panel stackv"><div class="row"><span style="width:54px">${shirt2(/^#[0-9a-f]{6}$/i.test(p.col) ? p.col : "#4b5d53", esc(((_a2 = String(p.name)[0]) == null ? void 0 : _a2.toUpperCase()) || ""))}</span><div><h2>${esc(p.name)}</h2><span class="sm mute">${p.ext ? "Plays on another phone" : "Plays on this phone"}</span></div></div><div class="facts">${[["Drafts", s.l.length], ["Rating", s.l.length ? signed(s.rt) : "n/a"], ["Best score", s.best], ["Average score", s.avg]].map(([k, v]) => `<div><b class="num">${v}</b><span>${k}</span></div>`).join("")}</div>${s.l.length ? `<dl class="pstat">${[
+      return `<article class="panel stackv"><div class="row"><span style="width:54px">${shirt2(/^#[0-9a-f]{6}$/i.test(p.col) ? p.col : "#4b5d53", esc(((_a2 = String(p.name)[0]) == null ? void 0 : _a2.toUpperCase()) || ""))}</span><div><h2>${esc(p.name)}</h2><span class="sm mute">${p.ext ? "Plays on another phone" : "Plays on this phone"}</span></div></div><div class="facts">${[["Drafts", s.l.length], ["Rating", s.l.length ? s.r100 : "n/a"], ["Best score", s.best], ["Average score", s.avg]].map(([k, v]) => `<div><b class="num">${v}</b><span>${k}</span></div>`).join("")}</div>${s.l.length ? `<dl class="pstat">${[
         ["Matches", `Won ${s.w}, lost ${s.lo}${s.d ? `, drew ${s.d}` : ""} (${s.win}% won)`],
         ["Rank", `${ordn(rank.indexOf(p.id) + 1)} of ${rank.length} on rating`],
-        ["Against par", `${signed(s.vsPar)} a draft`],
+        ["Against par", `${signed(s.vsPar)} points a draft`],
         s.finals ? ["Finals", `${s.titles} won of ${s.finals} reached`] : 0,
         s.xi ? ["Average XI rating", s.xi] : 0,
         ["Best by draft", s.modes.map((m) => `${esc(m[0])} ${m[1]}`).join(", ")],
@@ -5903,28 +6004,32 @@ var _a, _b;
   }
   async function personBox(id) {
     const p = DB.people[id], s = stats(id), C = parCtx2(), st = s.l.length ? await styleOf(id) : null, hh = h2h2(id);
-    const row = (k, v, note2) => `<div><dt>${k}</dt><dd>${v}${note2 ? `<br><span class="sm mute" style="font-weight:400">${note2}</span>` : ""}</dd></div>`, per = (x, n) => (x / n).toFixed(1), pc = (x) => Math.round(x * 100) + "%";
+    const row = (k, v, note2) => `<div><dt>${k}</dt><dd>${v}${note2 ? `<br><span class="sm mute" style="font-weight:400">${note2}</span>` : ""}</dd></div>`, per = (x, n2) => (x / n2).toFixed(1), pc = (x) => Math.round(x * 100) + "%";
     const xs = s.l.filter((r) => r.xi), cmp = (mine, grp, unit = "") => `${mine}${unit}${grp == null ? "" : ` <span class="mute" style="font-weight:400">(group ${grp}${unit})</span>`}`;
-    const prof = !s.l.length ? "" : `<h3>Ability</h3><dl class="pstat">${[
-      row("Rating", signed(s.rt), `Averages ${signed(s.vsPar)} against par over ${s.l.length} draft${s.l.length === 1 ? "" : "s"}. Par is the average score for the same kind of draft.`),
-      s.xi ? row("Drafting", cmp(s.xi, C.gx ? C.gx.toFixed(1) : null), "Average rating of the XIs picked.") : "",
-      row("Tactics", signed(s.tact), "Results points won beyond what XIs of that strength usually get. Reflects batting order, bowling plan and home ground."),
-      row("Consistency", `Typical ${s.med}, best ${s.best}`, `Gap of ${s.best - s.med} between a normal day and the best day.`),
-      s.vsOff != null || s.vsOn != null ? row("Stats off against on", `${s.vsOff == null ? "not played" : signed(s.vsOff)} off, ${s.vsOn == null ? "not played" : signed(s.vsOn)} on`, "Against par. Stats off is drafting from memory alone.") : "",
-      row("By format", s.pools.map((m) => `${esc(m[0])} ${m[1]}`).join(", "), "Average score in each."),
-      row("By draft type", s.modes.map((m) => `${esc(m[0])} ${m[1]}`).join(", "), "Best score in each.")
-    ].join("")}</dl>
-    ${st ? `<h3>Style</h3><dl class="pstat">${[
-      row("Bowlers in an XI", cmp(per(st.me.bowl, st.me.n), st.rest.n ? per(st.rest.bowl, st.rest.n) : null), st.me.bowl ? `${pc(st.me.spin / st.me.bowl)} of them spin${st.rest.bowl ? `, group ${pc(st.rest.spin / st.rest.bowl)}` : ""}.` : ""),
-      row("All-rounders in an XI", cmp(per(st.me.ar, st.me.n), st.rest.n ? per(st.rest.ar, st.rest.n) : null)),
-      row("Left-handers in an XI", cmp(per(st.me.left, st.me.n), st.rest.n ? per(st.rest.left, st.rest.n) : null)),
-      row("Stars and fillers", cmp(per(st.me.gap, st.me.n), st.rest.n ? per(st.rest.gap, st.rest.n) : null), "Rating gap between the best three and the worst three picks. A big gap means a few greats carrying the side."),
-      st.dec ? row("Favourite era", `${st.dec[0]}s`, `${pc(st.dec[1])} of picks${st.dec[2] == null ? "" : `, group ${pc(st.dec[2])}`}.`) : "",
-      st.nat ? row("Favourite nation", esc(st.nat[0]), `${pc(st.nat[1])} of picks${st.nat[2] == null ? "" : `, group ${pc(st.nat[2])}`}.`) : "",
-      st.sig.length ? row("Signature players", st.sig.map((x) => `${esc(x[0])} (${x[1]})`).join(", "), "Picked far more often than everyone else picks them.") : ""
-    ].join("")}</dl>` : ""}
-    ${hh.length ? `<h3>Head to head</h3><dl class="pstat">${hh.slice(0, 12).map(([pid, x]) => row(esc(DB.people[pid].name), `Won ${x[0]}, lost ${x[1]}${x[2] ? `, level ${x[2]}` : ""}`)).join("")}</dl><p class="sm mute">Counted on drafts both of you have played.</p>` : ""}<h3>Best by draft type</h3>`;
-    open(`<h2>${esc(p.name)}</h2>${prof}${s.l.length ? `<div class="mets">${Object.keys(MODES).map((m) => {
+    const n = s.l.length, tile = (k, v, sub) => `<div><b class="num">${v}</b><span>${k}</span>${sub ? `<span>${sub}</span>` : ""}</div>`, li = (lead, rest) => `<li><b>${lead}:</b> ${rest}.</li>`;
+    const facts = [], style = [];
+    if (n) {
+      if (s.pools.length > 1) facts.push(li("Best format", `${esc(s.pools[0][0])}, averaging ${s.pools[0][1]}. Weakest is ${esc(s.pools[s.pools.length - 1][0])} on ${s.pools[s.pools.length - 1][1]}`));
+      if (s.modes.length > 1) facts.push(li("Best draft type", `${esc(s.modes[0][0])}, top score ${s.modes[0][1]}`));
+      if (s.vsOff != null && s.vsOn != null) facts.push(li(s.vsOff >= s.vsOn ? "Better from memory" : "Better with the numbers", `${signed(s.vsOff)} against par with stats off, ${signed(s.vsOn)} with stats on`));
+      if (n >= 3) facts.push(li(s.best - s.med <= 60 ? "Consistent" : "Streaky", `a typical score of ${s.med} and a best of ${s.best}`));
+      if (s.finals) facts.push(li("Finals", `${s.titles} won of ${s.finals} reached`));
+    }
+    if (st) {
+      const m = st.me, g = st.rest, has = g.n > 0, mb = m.bowl / m.n, gb = has ? g.bowl / g.n : mb, ms = m.bowl ? m.spin / m.bowl : 0, gs = has && g.bowl ? g.spin / g.bowl : ms, mg = m.gap / m.n, gg = has ? g.gap / g.n : mg, grp = (x, u = "") => has ? `, group ${x}${u}` : "";
+      style.push(li(mb - gb >= 0.4 ? "Bowling-heavy" : gb - mb >= 0.4 ? "Batting-heavy" : "Balanced sides", `${mb.toFixed(1)} bowlers an XI${grp(gb.toFixed(1))}`));
+      if (Math.abs(ms - gs) >= 0.1 || !has) style.push(li(ms >= gs ? "Likes spin" : "Likes pace", `${pc(ms)} of the bowlers picked are spinners${grp(pc(gs))}`));
+      if (Math.abs(mg - gg) >= 3) style.push(li(mg > gg ? "Stars and fillers" : "Even XIs", `the best three picks are ${mg.toFixed(0)} rating points above the worst three${grp(gg.toFixed(0))}`));
+      if (st.dec && (st.dec[2] == null || st.dec[1] - st.dec[2] >= 0.08)) style.push(li(`Leans to the ${st.dec[0]}s`, `${pc(st.dec[1])} of picks${st.dec[2] == null ? "" : `, group ${pc(st.dec[2])}`}`));
+      if (st.nat && (st.nat[2] == null || st.nat[1] - st.nat[2] >= 0.08)) style.push(li(`Leans to ${esc(st.nat[0])}`, `${pc(st.nat[1])} of picks${st.nat[2] == null ? "" : `, group ${pc(st.nat[2])}`}`));
+      if (st.sig.length) style.push(li("Signature picks", st.sig.map((x) => `${esc(x[0])} (${x[1]} times)`).join(", ")));
+    }
+    const prof = !n ? "" : `<p class="sm mute">From ${n} draft${n === 1 ? "" : "s"}.${n < 5 ? " Early days: this settles after about five." : ""}</p>
+    <div class="facts" style="grid-template-columns:repeat(3,minmax(0,1fr))">${tile("Rating", s.r100, "out of 100")}${tile("XI quality", s.xi || "n/a", C.gx && s.xi ? `group ${C.gx.toFixed(1)}` : "")}${tile("Tactics", signed(s.tact))}</div>
+    <details class="sm"><summary>What these mean</summary><p><b>Rating</b> runs from 0 to 100, and 50 is par: scoring exactly the average for the same kind of draft. It moves slowly at first and counts fully after about five drafts. They average ${signed(s.vsPar)} points against par.</p><p><b>XI quality</b> is the average rating of the teams they pick.</p><p><b>Tactics</b> is the results points won beyond what teams of that quality usually get, from batting order, bowling plan and home ground.</p></details>
+    ${facts.length ? `<h3>Where they are strong</h3><ul class="plain">${facts.join("")}</ul>` : ""}${style.length ? `<h3>How they draft</h3><ul class="plain">${style.join("")}</ul>` : ""}
+    ${hh.length ? `<h3>Head to head</h3><ul class="plain">${hh.slice(0, 8).map(([pid, x]) => li(esc(DB.people[pid].name), `won ${x[0]}, lost ${x[1]}${x[2] ? `, level ${x[2]}` : ""} on drafts you have both played`)).join("")}</ul>` : ""}<h3>Best by draft type</h3>`;
+    open(`<h2>${esc(p.name)}</h2>${prof}${s.l.length ? `<div class="mets">${Object.keys(MODES).filter((m) => s.l.some((r) => r.mode === m)).map((m) => {
       const b = Math.max(0, ...s.l.filter((r) => r.mode === m).map((r) => r.score));
       return `<div class="met" style="grid-template-columns:104px minmax(0,1fr) 46px"><span>${MODES[m].name}</span><div><i style="width:${b / 10}%"></i></div><b>${b || "n/a"}</b></div>`;
     }).join("")}</div><h3>Latest results</h3><div>${s.l.sort((a, b) => a.at < b.at ? 1 : -1).slice(0, 12).map((r) => `<button class="rk" data-a="run" data-v="${esc(r.id)}" style="grid-template-columns:minmax(0,1fr) auto"><span>${MODES[r.mode].name}, ${E.POOLS[r.pool].short}<br><span class="sm mute">${niceDay(r.at)}${r.champ ? ", champions" : ""}</span></span><span class="num" style="color:var(--ink)">${r.score}</span></button>`).join("")}</div>` : '<p class="mute">No finished drafts yet.</p>'}${close}`);
@@ -5994,7 +6099,7 @@ var _a, _b;
       return null;
     }
     for (const k of Object.keys(diff)) if (!(k in base) || typeof diff[k] !== typeof base[k] || Array.isArray(diff[k]) !== Array.isArray(base[k])) delete diff[k];
-    const stats2 = !!(fl & 1), at = new Date(n36(f[26]) * 6e4).toISOString(), teams = Math.min(10, Math.max(1, n36(f[31]))), team = ((x) => bad2(x) ? "" : x)(unhex(f[29]).slice(0, 26)) || "XI", slot = Math.min(9, +f[5] || 0), n = (i) => Math.min(9999, n36(f[i]));
+    const stats2 = !!(fl & 1), at = new Date(n36(f[26]) * 6e4).toISOString(), teams = Math.min(13, Math.max(1, n36(f[31]))), team = ((x) => bad2(x) ? "" : x)(unhex(f[29]).slice(0, 26)) || "XI", slot = Math.min(9, +f[5] || 0), n = (i) => Math.min(9999, n36(f[i]));
     return { id: f[32] + "-" + f[33], name: ((x) => bad2(x) ? "" : x)(unhex(f[28]).slice(0, 24)) || "Player", run: {
       pid: f[27],
       mode,
@@ -6177,6 +6282,7 @@ ${LINK}#${await encodeRun(r)}`;
     if (/^\d+$/.test(k)) a[+k] = o[k];
     return a;
   }, []) : [];
+  const BV = 2;
   const ROOM = { code: "", room: null, sig: "", err: 0, timer: 0, pt: 0, busy: false, gen: 0 };
   const cleanR = (R) => {
     const o = {};
@@ -6238,7 +6344,7 @@ ${LINK}#${await encodeRun(r)}`;
       ROOM.sig = "";
       return roomPoll();
     }
-    for (let i = room.seats.length; i < 10; i++) {
+    for (let i = room.seats.length; i < 12; i++) {
       try {
         await rapi(`${code}/seats/${i}`, JSON.stringify({ pid, name: p.name, team: "" }));
         ls.set("room", { code, me: i, pid });
@@ -6571,7 +6677,7 @@ ${LINK}#setup-daily`, "Invite copied. Paste it into your group chat."),
       const L = "BCDFGHJKLMNPQRSTVWXZ", code = Array.from({ length: 4 }, () => L[Math.random() * L.length | 0]).join("");
       try {
         if (await rapi(code + "/meta")) return ACT.mkroom();
-        await rapi(code + "/meta", JSON.stringify({ v: EV, mode: cfg.mode, pool: cfg.pool, R: cfg.R, key: uid(), host: h.pid, state: "lobby", cpus: MODES[cfg.mode].solo ? 0 : cfg.seats.filter((s) => s.cpu).length }));
+        await rapi(code + "/meta", JSON.stringify({ v: EV, bv: BV, mode: cfg.mode, pool: cfg.pool, R: cfg.R, key: uid(), host: h.pid, state: "lobby", cpus: MODES[cfg.mode].solo ? 0 : cfg.seats.filter((s) => s.cpu).length }));
         await rapi(code + "/seats/0", JSON.stringify({ pid: h.pid, name: DB.people[h.pid].name, team: "" }));
         ls.set("room", { code, me: 0, pid: h.pid });
         go2("room-" + code);
