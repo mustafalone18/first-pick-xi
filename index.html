@@ -5153,6 +5153,12 @@ var _a, _b;
   const esc = (s) => String(s != null ? s : "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const fmt = (n) => Number(n).toLocaleString("en-GB"), uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const today = () => {
+    try {
+      const p = {};
+      new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(/* @__PURE__ */ new Date()).forEach((x) => p[x.type] = x.value);
+      if (/^\d{4}$/.test(p.year) && p.month && p.day) return `${p.year}-${p.month}-${p.day}`;
+    } catch (e) {
+    }
     const d = /* @__PURE__ */ new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   };
@@ -5681,16 +5687,20 @@ var _a, _b;
   } else addEventListener("resize", () => drawWorm2());
   const TCOL = { daily: "#b3122b", spin: "#e08a00", snake: "#2f7f3c", auction: "#1f6fd0", cap: "#6b3fa0", cards: "#00857c", blind: "#7a8a80" };
   VIEWS.tables = async () => {
-    var _a2, _b2, _c;
+    var _a2, _b2, _c, _d;
     const t = location.hash.split("-")[1] || "all", st = t === "blind" || ls.get("stats", true), all = runs().filter(official), every = UI.every, ms = Object.keys(MODES);
     const recent = all.filter((r) => r.mode === t && statsOn(r) === st).sort((a, b) => a.at < b.at ? 1 : -1)[0], pf = t === "all" ? UI.tp || "all" : t === "daily" ? "all" : ((_a2 = UI.tb) == null ? void 0 : _a2[t]) || (recent == null ? void 0 : recent.pool) || "test";
     let body = "";
     const l0 = all.filter((r) => statsOn(r) === st && (pf === "all" || r.pool === pf));
-    if (t === "all") {
+    if (t === "career") {
+      const rows = people().map((p) => ({ p, s: stats(p.id) })).filter((x) => x.s.l.length).map((x) => __spreadProps(__spreadValues({}, x), { rt: Math.round(x.s.avg * x.s.l.length / (x.s.l.length + 2)) })).sort((x, y) => y.rt - x.rt), mx = ((_b2 = rows[0]) == null ? void 0 : _b2.rt) || 1;
+      body = `<p class="mute">Every draft ever played counts here: every type, format and stats setting, repeats and challenges included. The rating is your average score, held back a little until you have played a few drafts.</p><div>${rows.map((x, i) => `<button class="rk" data-a="person" data-v="${x.p.id}"><span class="num">${i + 1}</span><span><b>${esc(x.p.name)}</b> <span class="mute">${x.s.l.length} draft${x.s.l.length === 1 ? "" : "s"}, average ${x.s.avg}, best ${x.s.best}, ${x.s.win}% of matches won, ${x.s.titles} title${x.s.titles === 1 ? "" : "s"}</span><span class="stackbar"><i style="width:${x.rt / mx * 100}%;background:var(--redbg)"></i></span></span><span class="num">${x.rt}</span></button>`).join("")}</div>`;
+      if (!rows.length) body = "";
+    } else if (t === "all") {
       const tot = people().map((p) => {
         const b = ms.map((m) => [m, Math.max(0, ...l0.filter((r) => r.pid === p.id && r.mode === m).map((r) => r.score))]);
         return { p, b, n: b.filter((x) => x[1]).length, s: b.reduce((a, x) => a + x[1], 0) };
-      }).filter((x) => x.s).sort((a, b) => b.s - a.s), mx = ((_b2 = tot[0]) == null ? void 0 : _b2.s) || 1;
+      }).filter((x) => x.s).sort((a, b) => b.s - a.s), mx = ((_c = tot[0]) == null ? void 0 : _c.s) || 1;
       body = `<p class="mute">Your best score in each draft type, added together. Playing more types is the way up.</p>${tot.length ? `<div>${tot.map((x, i) => `<button class="rk" data-a="person" data-v="${x.p.id}"><span class="num">${i + 1}</span><span><b>${esc(x.p.name)}</b> <span class="mute">played ${x.n} of the ${st ? 7 : 6} draft types</span><span class="stackbar">${x.b.filter((y) => y[1]).map(([m, v]) => `<i title="${MODES[m].name}: ${v}" style="width:${v / mx * 100}%;background:${TCOL[m]}"></i>`).join("")}</span></span><span class="num">${fmt(x.s)}</span></button>`).join("")}</div><div class="row sm">${ms.map((m) => `<span class="row" style="gap:5px"><span class="dot" style="width:12px;height:12px;background:${TCOL[m]}"></span>${MODES[m].name}</span>`).join("")}</div>` : ""}`;
       if (!tot.length) body = "";
     } else {
@@ -5700,17 +5710,18 @@ var _a, _b;
       body = `<div class="row">${t === "daily" ? seg("days", [[false, "Today"], [true, "All days"]], !!UI.allDays, "tdays") : seg("every", [[false, "Best per person"], [true, "Every score"]], !!every, "tevery")}</div>${show.length ? `<div>${show.map(rankRow2).join("")}</div>` : ""}`;
       if (!show.length) body += `<div class="empty"><span style="width:64px">${MODES[t].art}</span><h3>No scores here yet</h3><button class="pri" data-a="mode" data-v="${t}">Play ${MODES[t].name.toLowerCase()}</button></div>`;
     }
-    const rec = [["Highest score", all.slice().sort((a, b) => b.score - a.score)[0], (r) => r.score], ["Strongest XI", all.slice().sort((a, b) => b.xi - a.xi)[0], (r) => r.xi], ["Most runs in a season", all.slice().sort((a, b) => {
+    const rec0 = all, allR = runs();
+    const rec = [["Highest score", allR.slice().sort((a, b) => b.score - a.score)[0], (r) => r.score], ["Strongest XI", allR.slice().sort((a, b) => b.xi - a.xi)[0], (r) => r.xi], ["Most runs in a season", allR.slice().sort((a, b) => {
       var _a3, _b3;
       return ((_a3 = b.topB) == null ? void 0 : _a3[1]) - ((_b3 = a.topB) == null ? void 0 : _b3[1]);
-    })[0], (r) => r.topB[1], (r) => r.topB[0] + " for "], ["Most wickets in a season", all.slice().sort((a, b) => {
+    })[0], (r) => r.topB[1], (r) => r.topB[0] + " for "], ["Most wickets in a season", allR.slice().sort((a, b) => {
       var _a3, _b3;
       return ((_a3 = b.topW) == null ? void 0 : _a3[1]) - ((_b3 = a.topW) == null ? void 0 : _b3[1]);
-    })[0], (r) => r.topW[1], (r) => r.topW[0] + " for "], ["Highest innings", all.filter((r) => r.hi).sort((a, b) => b.hi[1] - a.hi[1])[0], (r) => r.hi[1], (r) => r.hi[0] + " for "], ["Best bowling", all.filter((r) => r.bbf).sort((a, b) => b.bbf[1] - a.bbf[1] || a.bbf[2] - b.bbf[2])[0], (r) => `${+r.bbf[1]}/${+r.bbf[2]}`, (r) => r.bbf[0] + " for "]].filter((x) => x[1]);
-    view.innerHTML = `<section class="grass"><div class="wrap sec stackv"><h1>Score tables</h1><div class="seg"><a class="btn ${t === "all" ? "onG" : "lineG"}" style="text-decoration:none" href="#tables">All-round</a>${ms.map((m) => `<a class="btn ${t === m ? "onG" : "lineG"}" style="text-decoration:none" href="#tables-${m}">${MODES[m].name}</a>`).join("")}</div></div></section>
-  <div class="wrap sec two"><section class="stackv"><div class="row sp"><h2>${t === "all" ? "All-round table" : ((_c = MODES[t]) == null ? void 0 : _c.name) || ""}</h2>${t === "all" ? `<select id="tpool" aria-label="Player pool" data-c="tpool"><option value="all">All pools</option>${Object.entries(E.POOLS).map(([k, p]) => `<option value="${k}" ${pf === k ? "selected" : ""}>${p.name}</option>`).join("")}</select>` : ""}</div>
-  ${t === "blind" ? "" : seg("tstats", [[true, "Stats on"], [false, "Stats off"]], st, "tstats")}${t === "all" || t === "daily" ? "" : seg("tb", Object.entries(E.POOLS).map(([k, p]) => [k, p.name]), pf, "tb")}${body || `<div class="empty"><h3>The scorebook is empty</h3><p>Finish any draft and it will appear here.</p><button class="pri" data-a="mode" data-v="daily">Play today's draft</button></div>`}</section>
-  <section class="stackv"><h2>Records</h2>${all.length ? rec.map(([k, r, f, w]) => `<button class="rk" data-a="run" data-v="${esc(r.id)}" style="grid-template-columns:minmax(0,1fr) auto"><span>${k}<br><span class="sm mute">${w ? esc(w(r)) : ""}${esc(DB.people[r.pid].name)}, ${MODES[r.mode].name.toLowerCase()}</span></span><span class="num" style="color:var(--ink)">${typeof f(r) === "number" ? fmt(f(r)) : esc(f(r))}</span></button>`).join("") : '<p class="mute">Records appear after the first finished draft.</p>'}<h2 style="margin-top:14px">Add a friend's result</h2><p class="sm mute">Opening a result link adds it here. You can also paste the message.</p><form class="row" data-f="paste"><input id="pcode" aria-label="Result message or link" placeholder="Paste their message" autocomplete="off"><button>Add</button></form><p class="savenote sm mute">${saveNote()}</p></section></div>`;
+    })[0], (r) => r.topW[1], (r) => r.topW[0] + " for "], ["Highest innings", allR.filter((r) => r.hi).sort((a, b) => b.hi[1] - a.hi[1])[0], (r) => r.hi[1], (r) => r.hi[0] + " for "], ["Best bowling", allR.filter((r) => r.bbf).sort((a, b) => b.bbf[1] - a.bbf[1] || a.bbf[2] - b.bbf[2])[0], (r) => `${+r.bbf[1]}/${+r.bbf[2]}`, (r) => r.bbf[0] + " for "]].filter((x) => x[1]);
+    view.innerHTML = `<section class="grass"><div class="wrap sec stackv"><h1>Score tables</h1><div class="seg"><a class="btn ${t === "all" ? "onG" : "lineG"}" style="text-decoration:none" href="#tables">All-round</a><a class="btn ${t === "career" ? "onG" : "lineG"}" style="text-decoration:none" href="#tables-career">Career</a>${ms.map((m) => `<a class="btn ${t === m ? "onG" : "lineG"}" style="text-decoration:none" href="#tables-${m}">${MODES[m].name}</a>`).join("")}</div></div></section>
+  <div class="wrap sec two"><section class="stackv"><div class="row sp"><h2>${t === "all" ? "All-round table" : t === "career" ? "Career table" : ((_d = MODES[t]) == null ? void 0 : _d.name) || ""}</h2>${t === "all" ? `<select id="tpool" aria-label="Player pool" data-c="tpool"><option value="all">All pools</option>${Object.entries(E.POOLS).map(([k, p]) => `<option value="${k}" ${pf === k ? "selected" : ""}>${p.name}</option>`).join("")}</select>` : ""}</div>
+  ${t === "blind" || t === "career" ? "" : seg("tstats", [[true, "Stats on"], [false, "Stats off"]], st, "tstats")}${t === "all" || t === "daily" || t === "career" ? "" : seg("tb", Object.entries(E.POOLS).map(([k, p]) => [k, p.name]), pf, "tb")}${body || `<div class="empty"><h3>The scorebook is empty</h3><p>Finish any draft and it will appear here.</p><button class="pri" data-a="mode" data-v="daily">Play today's draft</button></div>`}</section>
+  <section class="stackv"><h2>Records</h2>${allR.length ? rec.map(([k, r, f, w]) => `<button class="rk" data-a="run" data-v="${esc(r.id)}" style="grid-template-columns:minmax(0,1fr) auto"><span>${k}<br><span class="sm mute">${w ? esc(w(r)) : ""}${esc(DB.people[r.pid].name)}, ${MODES[r.mode].name.toLowerCase()}</span></span><span class="num" style="color:var(--ink)">${typeof f(r) === "number" ? fmt(f(r)) : esc(f(r))}</span></button>`).join("") : '<p class="mute">Records appear after the first finished draft.</p>'}<h2 style="margin-top:14px">Add a friend's result</h2><p class="sm mute">Opening a result link adds it here. You can also paste the message.</p><form class="row" data-f="paste"><input id="pcode" aria-label="Result message or link" placeholder="Paste their message" autocomplete="off"><button>Add</button></form><p class="savenote sm mute">${saveNote()}</p></section></div>`;
   };
   const BADGE = [["First cap", (l) => l.length >= 1], ["Champion", (l) => l.some((r) => r.champ)], ["Unbeaten", (l) => l.some((r) => r.rec[1] === 0)], ["700 club", (l) => l.some((r) => r.score >= 700)], ["850 club", (l) => l.some((r) => r.score >= 850)], ["Seven ways", (l) => new Set(l.map((r) => r.mode)).size === 7], ["Every pool", (l) => new Set(l.map((r) => r.pool)).size === 7], ["United nations", (l) => l.some((r) => r.nat >= 9)], ["Three in a row", (l) => {
     const s = l.slice().sort((a, b) => a.at < b.at ? -1 : 1);
@@ -5809,7 +5820,7 @@ var _a, _b;
     const P = await pool(r.pool), ix = (n) => Math.max(0, P.P.findIndex((p) => p.n === n)), c = r.c, d0 = defaults(r.mode), diff = {};
     for (const k in c.R) if (k in d0 && JSON.stringify(c.R[k]) !== JSON.stringify(d0[k])) diff[k] = c.R[k];
     const f = [
-      EV,
+      r.ev || EV,
       MKEYS.indexOf(r.mode),
       PKEYS.indexOf(r.pool),
       b36((statsOn(r) ? 1 : 0) | (r.champ ? 2 : 0) | (r.runner ? 4 : 0) | (r.again ? 8 : 0) | (r.comp === "series" ? 16 : r.comp === "cup" ? 32 : 0)),
@@ -5844,7 +5855,7 @@ var _a, _b;
   }
   async function decodeRun(code) {
     const f = code.replace(/^s-/, "").split("-");
-    if (f.length !== 35 || +f[0] !== EV || E.hash(f.slice(0, 34).join("-") + "/fpx").toString(36) !== f[34]) return null;
+    if (f.length !== 35 || !(+f[0] >= 4 && +f[0] <= EV) || E.hash(f.slice(0, 34).join("-") + "/fpx").toString(36) !== f[34]) return null;
     const mode = MKEYS[+f[1]], pk = PKEYS[+f[2]];
     if (!mode || !pk || !/^[a-z0-9]{4,24}$/.test(f[27])) return null;
     const P = await pool(pk), pl = (s) => P.P[n36(s)], fl = n36(f[3]), ids = f[16].match(/../g) || [];
@@ -5886,7 +5897,7 @@ var _a, _b;
       day: day || at.slice(0, 10),
       stats: stats2,
       did: `${day ? "d-" + day : key}-${stats2 ? "on" : "off"}`,
-      ev: EV,
+      ev: +f[0],
       via: 1,
       c: __spreadValues({ key, slot, seats: Array.from({ length: MODES[mode].solo ? 1 : teams }, (_, i) => i === slot ? team : ""), R: __spreadProps(__spreadValues(__spreadValues({}, defaults(mode)), diff), { stats: stats2 }) }, day ? { day } : {})
     } };
@@ -5958,7 +5969,7 @@ ${LINK}#${await encodeRun(r)}`;
           got++;
         }
         for (const run of runs()) {
-          if (run.id in all || run.ev !== EV || !recipe(run) || !run.hi) continue;
+          if (run.id in all || !(run.ev >= 4) || !run.c || !run.hi) continue;
           const put = await fetch(`${BOARD}/runs/${run.id}.json`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(await encodeRun(run)) });
           if (!put.ok && put.status !== 401 && put.status !== 403) throw 0;
           all[run.id] = 1;
