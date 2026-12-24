@@ -1,0 +1,12 @@
+<!DOCTYPE html><meta charset="utf-8"><title>t</title><pre id="o">running</pre><script>
+(async()=>{const o=document.getElementById('o'),log=s=>o.textContent+='\n'+s,A='https://jsonblob.com/api/jsonBlob';
+try{
+ const id=new URLSearchParams(location.search).get('id');let u;
+ if(!id){const r=await fetch(A,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({v:4,runs:{},del:{}})});log('POST '+r.status+' loc='+r.headers.get('Location')+' xid='+r.headers.get('x-jsonblob-id')+' '+[...r.headers.keys()].join(','));log('body '+(await r.text()).slice(0,200));u=r.headers.get('Location');if(u&&!/^http/.test(u))u=A+'/'+u.split('/').pop();}
+ else u=A+'/'+id;
+ log('url '+u);
+ let g=await fetch(u,{headers:{Accept:'application/json'},cache:'no-store'});log('GET '+g.status+' '+(await g.text()).slice(0,200));
+ const p=await fetch(u,{method:'PUT',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({v:4,runs:{},del:{},t:Date.now()})});log('PUT '+p.status);
+ g=await fetch(u,{headers:{Accept:'application/json'},cache:'no-store'});log('GET '+g.status+' '+(await g.text()).slice(0,200));
+}catch(e){log('ERR '+e)}})()
+</script>
