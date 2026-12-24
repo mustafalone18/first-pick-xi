@@ -4225,6 +4225,7 @@ var _a, _b;
     if (!name) return null;
     const e = people().find((p) => p.name.toLowerCase() === name.toLowerCase());
     if (e) return e.id;
+    ls.set("hide", ls.get("hide", []).filter((n) => n !== name.toLowerCase()));
     const id = uid();
     store.put("people", id, { name, col: COLS[people().length % COLS.length], at: (/* @__PURE__ */ new Date()).toISOString() });
     return id;
@@ -4896,6 +4897,7 @@ var _a, _b;
     }
     render();
     store.start();
+    remote.sync();
   };
   var addPerson = addPerson2, perfect = perfect2, shirt = shirt2, slots = slots2, ground = ground2, lineStats = lineStats2, go = go2, newCfg = newCfg2, trouble = trouble2, preset = preset2, unstick = unstick2, drawRoom = drawRoom2, drawSide = drawSide2, plRow = plRow2, filtered = filtered2, browser = browser2, listHTML = listHTML2, spinFor = spinFor2, drawMain = drawMain2, next = next2, startClock = startClock2, tickClock = tickClock2, take = take2, nextHand = nextHand2, undo = undo2, autofill = autofill2, lock = lock2, setLots = setLots2, lotNext = lotNext2, quick = quick2, lotRun = lotRun2, bid = bid2, pass = pass2, sell = sell2, drawLot = drawLot2, finish = finish2, playSeason = playSeason2, saveRuns = saveRuns2, stumps = stumps2, stars = stars2, finalBox = finalBox2, drawWorm = drawWorm2, scorecard = scorecard2, rankRow = rankRow2, ranks = ranks2, deep = deep2, chalBox = chalBox2, runBox = runBox2, personBox = personBox2, importRun = importRun2, copyOut = copyOut2, startDaily = startDaily2, startChal = startChal2, boot = boot2;
   "use strict";
@@ -5040,7 +5042,7 @@ var _a, _b;
       note();
     }
   };
-  const saveNote = () => ({ connecting: "Connecting to saved results.", shared: "Saved with this page, so results follow you to any device.", device: "Saved in this browser. Use Copy for group chat to send a result to friends.", readonly: "Your results are kept in this browser. Use Copy for group chat to send one, and it joins the shared tables when the organiser opens it." })[DB.state];
+  const saveNote = () => ({ connecting: "Connecting to saved results.", shared: "Saved with this page, so results follow you to any device.", web: "Scores post to the shared tables automatically, from every phone.", weboff: "The shared tables cannot be reached right now. Your score is saved on this phone and will post by itself later.", device: "Saved in this browser. Use Copy for group chat to send a result to friends.", readonly: "Your results are kept in this browser. Use Copy for group chat to send one, and it joins the shared tables when the organiser opens it." })[DB.state];
   const note = () => document.querySelectorAll(".savenote").forEach((n) => n.textContent = saveNote());
   const people = () => Object.entries(DB.people).map(([id, p]) => __spreadValues({ id }, p)).sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const runs = () => Object.entries(DB.runs).map(([id, r]) => __spreadValues({ id }, r)).filter((r) => DB.people[r.pid] && Number.isFinite(r.score));
@@ -5379,7 +5381,7 @@ var _a, _b;
     if (mine && recipe(mine)) prepShare(rid);
     view.innerHTML = `<section class="grass"><div class="wrap scoreb"><div class="board"><div class="big" id="cnt">${o.total}</div><b>${esc(X.teams[me].name)}</b></div><div class="stackv"><h1>${head}${ser ? "" : `. Won ${o.row.w}, lost ${o.row.l}${o.row.d ? `, drew ${o.row.d}` : ""}`}</h1>
     ${[["XI strength", o.strength, 600], ["Results", o.res, 320], ["Trophy", o.title, 80]].map(([k, v, m]) => `<div class="part"><span>${k}</span><div><i style="width:${v / m * 100}%"></i></div><b>${v} / ${m}</b></div>`).join("")}<p>${o.mult !== 1 ? `${o.base} × ${o.mult.toFixed(2)} for the rules (${o.why.map((w) => w[0].toLowerCase()).join(", ")}). ` : ""}${(mine == null ? void 0 : mine.again) ? "You have played this draft before, so this counts on its own table only." : `Number ${rk} of ${Math.max(rk, mode.length)} on the ${MODES[G.mode].name.toLowerCase()} table for ${E.POOLS[G.pool].short}, stats ${G.R.stats ? "on" : "off"}${G.day ? ", " + niceDay(G.day) : ""}.`}</p>
-    ${G.ch ? `<p class="verdict">${o.total > G.ch.score ? `Challenge won: ${o.total - G.ch.score} better than` : o.total === G.ch.score ? "Level with" : `Challenge lost: ${G.ch.score - o.total} short of`} ${esc(((_a2 = DB.people[G.ch.pid]) == null ? void 0 : _a2.name) || "the record")}'s ${G.ch.score}.</p>` : ""}<div class="row">${mine && recipe(mine) ? `<button class="onG" data-a="share" data-v="${esc(rid)}">Copy for group chat</button><button class="lineG" data-a="chal" data-v="${esc(rid)}">${G.ch ? "Try again" : "Replay this draft"}</button>` : ""}<button class="lineG" data-a="again">${G.mode === "daily" ? "Today's draft" : "New draft"}</button><a class="btn lineG" style="text-decoration:none" href="#tables-${G.mode}" data-a="totable">See the table</a></div></div></div></section>
+    ${G.ch ? `<p class="verdict">${o.total > G.ch.score ? `Challenge won: ${o.total - G.ch.score} better than` : o.total === G.ch.score ? "Level with" : `Challenge lost: ${G.ch.score - o.total} short of`} ${esc(((_a2 = DB.people[G.ch.pid]) == null ? void 0 : _a2.name) || "the record")}'s ${G.ch.score}.</p>` : ""}<div class="row">${mine && recipe(mine) ? `<button class="onG" data-a="share" data-v="${esc(rid)}">Copy for group chat</button><button class="lineG" data-a="chal" data-v="${esc(rid)}">${G.ch ? "Try again" : "Replay this draft"}</button>` : ""}<button class="lineG" data-a="again">${G.mode === "daily" ? "Today's draft" : "New draft"}</button><a class="btn lineG" style="text-decoration:none" href="#tables-${G.mode}" data-a="totable">See the table</a></div>${BOARD ? '<p class="savenote sm"></p>' : ""}</div></div></section>
   ${hs.length > 1 ? `<div class="wrap" style="padding-top:18px"><div class="seg">${hs.map((x, i) => `<button data-a="tab" data-v="${i}" aria-pressed="${x === o}">${esc(X.teams[x.i].name)}: ${x.total}</button>`).join("")}</div></div>` : ""}
   ${same.length > 1 || G.ch ? `<div class="wrap sec stackv" style="padding-bottom:0"><h2>Everyone who played this draft</h2><div>${same.map(rankRow2).join("")}</div></div>` : ""}
   <div class="wrap sec two"><section class="stackv"><h2>${ser ? "Series result" : "Final table"}</h2><div class="scroll"><table><thead><tr><th>Team</th><th>P</th><th>W</th><th>L</th>${F === "test" ? "<th>D</th>" : "<th>NRR</th>"}<th>Pts</th></tr></thead><tbody>${S.tab.map((t) => `<tr class="${t.t === me ? "me" : ""}"><td>${nm(t.t)}${S.homes[t.t] >= 0 ? ` <span class="mute sm">${esc(E.GROUNDS[S.homes[t.t]].n)}</span>` : ""}</td><td>${t.p}</td><td>${t.w}</td><td>${t.l}</td>${F === "test" ? `<td>${t.d}</td>` : `<td>${t.nrr >= 5e-3 ? "+" : t.nrr <= -5e-3 ? "−" : ""}${Math.abs(t.nrr).toFixed(2)}</td>`}<td>${t.pts}</td></tr>`).join("")}</tbody></table></div>
@@ -5624,6 +5626,59 @@ ${LINK}#${await encodeRun(r)}`;
   <div class="wrap sec two"><section class="stackv"><h2>How the score was made</h2><div class="kv"><span>XI strength</span><b>${r.parts[0]} / 600</b><span>Results</span><b>${r.parts[1]} / 320</b><span>Trophy</span><b>${r.parts[2]} / 80</b><span>Rules multiplier</span><b>×${r.mult.toFixed(2)}</b><span>Leading scorer</span><b>${esc(r.topB[0])}, ${r.topB[1]}</b><span>Leading wicket-taker</span><b>${esc(r.topW[0])}, ${r.topW[1]}</b><span>Highest innings</span><b>${esc(r.hi[0])}, ${r.hi[1]}</b><span>Best bowling</span><b>${esc(r.bbf[0])}, ${r.bbf[1]}/${r.bbf[2]}</b></div></section>
   <section class="stackv"><h2>The XI</h2><details><summary><b>Show the XI</b> <span class="mute">(a spoiler if you plan to play it)</span></summary><ol style="margin:0 0 14px;padding-left:24px">${r.sq.map((n) => `<li>${esc(n)}</li>`).join("")}</ol></details><p class="savenote sm mute">${saveNote()}</p></section></div>`;
   };
+  const BOARD = !window.claude && window.FPX_BOARD ? String(window.FPX_BOARD).replace(/\/+$/, "") : "";
+  const remote = {
+    busy: false,
+    again: false,
+    at: 0,
+    seen: {},
+    async sync() {
+      if (!BOARD) return;
+      if (this.busy) {
+        this.again = true;
+        return;
+      }
+      this.busy = true;
+      try {
+        const res = await fetch(BOARD + "/runs.json", { cache: "no-store" });
+        if (!res.ok) throw 0;
+        const all = await res.json() || {}, hide = ls.get("hide", []);
+        let got = 0;
+        for (const id of Object.keys(all).slice(0, 5e3)) {
+          const code = all[id];
+          if (this.seen[id] || DB.runs[id] || typeof code !== "string" || !/^s-[a-z0-9-]{40,600}$/.test(code)) continue;
+          this.seen[id] = 1;
+          let d = null;
+          try {
+            d = await decodeRun(code);
+          } catch (e) {
+          }
+          if (!d || d.id !== id || hide.includes(d.name.toLowerCase())) continue;
+          const same = people().find((p) => p.name.toLowerCase() === d.name.toLowerCase());
+          if (same) d.run.pid = same.id;
+          importRun2(d);
+          got++;
+        }
+        for (const run of runs()) {
+          if (run.id in all || run.ev !== EV || !recipe(run) || !run.hi) continue;
+          const put = await fetch(`${BOARD}/runs/${run.id}.json`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(await encodeRun(run)) });
+          if (!put.ok && put.status !== 401 && put.status !== 403) throw 0;
+          all[run.id] = 1;
+        }
+        DB.state = "web";
+        this.at = Date.now();
+        if (got && ["tables", "people", "play", "result"].includes(route()) && !dlg.open && !view.contains(document.activeElement && document.activeElement.closest("input"))) render();
+      } catch (e) {
+        DB.state = "weboff";
+      }
+      this.busy = false;
+      note();
+      if (this.again) {
+        this.again = false;
+        this.sync();
+      }
+    }
+  };
   const ACT = {
     mode: (v) => {
       cfg = null;
@@ -5783,6 +5838,7 @@ ${LINK}#${await encodeRun(r)}`;
       RES = null;
       saveRuns2(playSeason2());
       keepGame();
+      remote.sync();
       go2("result");
     },
     again: () => {
@@ -5867,9 +5923,10 @@ ${LINK}#setup-daily`, "Invite copied. Paste it into your group chat."),
       ACT.edit(v);
       render();
     },
-    askdel: (v) => open(`<h2>Delete ${esc(DB.people[v].name)}?</h2><p>This removes the person and all ${stats(v).l.length} of their results from every table. It cannot be undone.</p><div class="row"><button class="pri" data-a="dodel" data-v="${v}">Delete</button>${close}</div>`),
+    askdel: (v) => open(`<h2>Delete ${esc(DB.people[v].name)}?</h2><p>${BOARD ? `This hides the person and their ${stats(v).l.length} results on this phone. Their scores stay on the shared tables for everyone else.` : `This removes the person and all ${stats(v).l.length} of their results from every table. It cannot be undone.`}</p><div class="row"><button class="pri" data-a="dodel" data-v="${v}">Delete</button>${close}</div>`),
     dodel: (v) => {
       runs().filter((r) => r.pid === v).forEach((r) => store.del("runs", r.id));
+      if (BOARD) ls.set("hide", [...ls.get("hide", []), String(DB.people[v].name).toLowerCase()]);
       store.del("people", v);
       dlg.close();
       render();
@@ -5989,11 +6046,13 @@ ${LINK}#setup-daily`, "Invite copied. Paste it into your group chat."),
     }
   }, true);
   document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && Date.now() - remote.at > 2e4) remote.sync();
     if (document.hidden && route() === "draft" && (UI.dl || (G == null ? void 0 : G.mode) === "auction") && !UI.paused && (G == null ? void 0 : G.phase) === "draft") ACT.pause();
   });
   addEventListener("hashchange", () => {
     if (dlg.open) dlg.close();
     render();
+    if (Date.now() - remote.at > 2e4) remote.sync();
   });
   addEventListener("claude:export", (e) => {
     if (route() === "draft" && $("#plist")) e.detail.setRows("#plist", LIST.map((p) => ({ Player: p.n, Country: p.c, Role: ROLE[p.role], Record: lineStats2(p) })));
