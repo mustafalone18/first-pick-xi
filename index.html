@@ -4221,7 +4221,18 @@ var __spreadValues = (a, b) => {
 var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 var _a, _b;
 {
-  let addPerson2 = function(name) {
+  let bad2 = function(name) {
+    let s = String(name || "").toLowerCase();
+    try {
+      s = s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+    } catch (e) {
+    }
+    s = s.replace(/[0134578@$!|+]/g, (c) => LEET[c]);
+    for (const f of NAUGHTY.fine) s = s.split(f).join(" ");
+    let t = s.split(/[^a-z]+/).filter(Boolean);
+    if (t.length > 1 && t.every((x) => x.length <= 2)) t = [t.join("")];
+    return t.some((x) => NAUGHTY.anyRe.test(x) || NAUGHTY.wordRe.test(x));
+  }, addPerson2 = function(name) {
     name = name.trim().slice(0, 24);
     if (!name) return null;
     const e = people().find((p) => p.name.toLowerCase() === name.toLowerCase());
@@ -4896,11 +4907,13 @@ var _a, _b;
       G.turn++;
       if (G.turn >= G.ord.length) G.turn = G.ord.length;
     }
+    for (const id of Object.keys(DB.people)) if (bad2(DB.people[id].name)) store.put("people", id, __spreadProps(__spreadValues({}, DB.people[id]), { name: "Player" }));
+    for (const id of Object.keys(DB.runs)) if (bad2(DB.runs[id].team)) store.put("runs", id, __spreadProps(__spreadValues({}, DB.runs[id]), { team: "XI" }));
     render();
     store.start();
     remote.sync();
   };
-  var addPerson = addPerson2, perfect = perfect2, shirt = shirt2, slots = slots2, ground = ground2, lineStats = lineStats2, go = go2, newCfg = newCfg2, trouble = trouble2, preset = preset2, unstick = unstick2, drawRoom = drawRoom2, drawSide = drawSide2, plRow = plRow2, filtered = filtered2, browser = browser2, listHTML = listHTML2, spinFor = spinFor2, drawMain = drawMain2, next = next2, startClock = startClock2, tickClock = tickClock2, take = take2, nextHand = nextHand2, undo = undo2, autofill = autofill2, lock = lock2, setLots = setLots2, lotNext = lotNext2, quick = quick2, lotRun = lotRun2, bid = bid2, pass = pass2, sell = sell2, drawLot = drawLot2, finish = finish2, playSeason = playSeason2, saveRuns = saveRuns2, stumps = stumps2, stars = stars2, finalBox = finalBox2, drawWorm = drawWorm2, scorecard = scorecard2, rankRow = rankRow2, ranks = ranks2, deep = deep2, chalBox = chalBox2, runBox = runBox2, personBox = personBox2, importRun = importRun2, copyOut = copyOut2, startDaily = startDaily2, startChal = startChal2, boot = boot2;
+  var bad = bad2, addPerson = addPerson2, perfect = perfect2, shirt = shirt2, slots = slots2, ground = ground2, lineStats = lineStats2, go = go2, newCfg = newCfg2, trouble = trouble2, preset = preset2, unstick = unstick2, drawRoom = drawRoom2, drawSide = drawSide2, plRow = plRow2, filtered = filtered2, browser = browser2, listHTML = listHTML2, spinFor = spinFor2, drawMain = drawMain2, next = next2, startClock = startClock2, tickClock = tickClock2, take = take2, nextHand = nextHand2, undo = undo2, autofill = autofill2, lock = lock2, setLots = setLots2, lotNext = lotNext2, quick = quick2, lotRun = lotRun2, bid = bid2, pass = pass2, sell = sell2, drawLot = drawLot2, finish = finish2, playSeason = playSeason2, saveRuns = saveRuns2, stumps = stumps2, stars = stars2, finalBox = finalBox2, drawWorm = drawWorm2, scorecard = scorecard2, rankRow = rankRow2, ranks = ranks2, deep = deep2, chalBox = chalBox2, runBox = runBox2, personBox = personBox2, importRun = importRun2, copyOut = copyOut2, startDaily = startDaily2, startChal = startChal2, boot = boot2;
   "use strict";
   const $ = (s) => document.querySelector(s), view = $("#view"), dlg = $("#dlg");
   dlg.showModal = () => {
@@ -4958,6 +4971,12 @@ var _a, _b;
     clearTimeout(toastT);
     toastT = setTimeout(() => t.classList.remove("on"), 2800);
   };
+  const unrot = (s) => s.replace(/[a-z]/g, (c) => String.fromCharCode((c.charCodeAt(0) - 84) % 26 + 97)).split(" ");
+  const NAUGHTY = { any: unrot("shpx shxx cuhpx fuvgg fuvgurnq fuvgsnpr fuvgont ohyyfuvg qvcfuvg ubefrfuvg ongfuvg phag ovgpu ovngpu avttre avttn snttbg ergneq juber fyhg jnaxre nffubyr nefrubyr qvpxurnq pbpxfhpx chffl obyybpx gjng fcnfgvp genaal encvfg crqbcuvy cnrqbcuvy greebevfg uvgyre onfgneq wvmm qvyqb oybjwbo unaqwbo ohxxnxr cravf intvan cbea enturnq gbjryurnq puhgvln puhgvn puhgvl pubbgvln ourapubq orurapubq onurapubq orapubq znqnepubq znqrepubq pubqh oubfqv oubfnq tnaqh tnnaqh unenzv ounqjn ounqin enaqjn funezhg funezbbg xbfbznx xhfbznx xhggvln"), word: unrot("fuvg shx spx shd arteb pbba puvax tbbx fcvp xvxr cnxv jbt ornare qlxr snt ubzb yrfob dhrre phz pbpx qvpx obbo gvg nff nefr nany nahf frk ahqr jnax cvff cevpx anmv xxx encr crqb cnrqb fynt fxnax pubq yhaq tnaq tnnaq enaqv ynhqn yniqn ynjqn ybqh xhggn xhggv xnzvan xnzvar fhne ofqx zxp oxy gnggv wunag"), fine: unrot("fphagubecr cravfgbar") };
+  const stretch = (w) => w.split("").map((c) => c + "+").join("");
+  NAUGHTY.anyRe = new RegExp(NAUGHTY.any.map(stretch).join("|"));
+  NAUGHTY.wordRe = new RegExp("^(" + NAUGHTY.word.map(stretch).join("|") + ")(s|es|ing|ed)?$");
+  const LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t", 8: "b", "@": "a", "$": "s", "!": "i", "|": "i", "+": "t" };
   const KINDS = ["people", "runs", "presets"];
   const DB = { db: null, state: "connecting", people: ls.get("people", {}), runs: ls.get("runs", {}), presets: ls.get("presets", {}), queue: ls.get("queue", {}) };
   let storeGo;
@@ -5197,14 +5216,14 @@ var _a, _b;
     var _a2;
     return s.cpu ? CPUN[seats.slice(0, i).filter((x) => x.cpu).length % CPUN.length] : ((_a2 = DB.people[s.pid]) == null ? void 0 : _a2.name) || "Player";
   };
-  const teamName = (s, i, seats) => (s.team || "").trim() || (s.cpu ? seatName(s, i, seats) : seatName(s, i, seats) + "'s XI");
+  const teamName = (s, i, seats) => (bad2(s.team) ? "" : (s.team || "").trim()) || (s.cpu ? seatName(s, i, seats) : seatName(s, i, seats) + "'s XI");
   VIEWS.setup = async () => {
     const m = location.hash.split("-")[1] || "spin";
     if (!MODES[m]) return go2("play");
     if (m === "daily") return dailyStart();
     if (!cfg || cfg.mode !== m) cfg = newCfg2(m);
     const P = POOL = await pool(cfg.pool), M = MODES[m], R = cfg.R, multi = !M.solo, ipl2 = P.key === "ipl";
-    const list = E.filterPool(P, R), ideal = perfect2(P, R), bad = trouble2(P, list, ideal), dif = E.difficulty(m, R), pp = people();
+    const list = E.filterPool(P, R), ideal = perfect2(P, R), bad3 = trouble2(P, list, ideal), dif = E.difficulty(m, R), pp = people();
     const yn = [[false, "Off"], [true, "On"]], mine = Object.entries(DB.presets).filter(([, x]) => x.mode === m);
     view.innerHTML = `<div class="wrap sec"><div class="row" style="margin-bottom:20px"><span style="width:64px;height:64px">${M.art}</span><div><h1 style="font-size:40px">${M.name}</h1><p class="mute">${M.d}</p></div></div>
   <div class="setup"><div>
@@ -5240,7 +5259,7 @@ var _a, _b;
     <form data-f="savepreset" class="row" style="flex-wrap:nowrap"><input id="psname" aria-label="Preset name" placeholder="Name these rules" maxlength="28"><button>Save</button></form>${DB.presets[cfg.preset] ? '<button class="tiny ghost" data-a="delpreset">Delete this preset</button>' : ""}</div>
     <p><b>${fmt(list.length)}</b> players in the pool. ${multi ? `<b>${cfg.seats.length}</b> teams.` : ""}</p>
     <p>Score multiplier <b>×${dif.x.toFixed(2)}</b><span class="sm mute hideS">${dif.list.length ? ". " + dif.list.map(([k, v]) => `${k} ${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}`).join(", ") : ""}</span></p>
-    ${bad ? `<p style="color:var(--red);font-weight:600">${esc(bad)}</p>` : ""}<button class="pri" data-a="start" ${bad ? "disabled" : ""}>Start the draft</button></aside></div></div>`;
+    ${bad3 ? `<p style="color:var(--red);font-weight:600">${esc(bad3)}</p>` : ""}<button class="pri" data-a="start" ${bad3 ? "disabled" : ""}>Start the draft</button></aside></div></div>`;
   };
   const DAYP = ["odi", "test", "ipl", "t20i", "odiw", "test", "odi", "lg", "t20iw", "t20i"];
   const dayPool = (day) => DAYP[Math.floor(Date.UTC(...day.split("-").map((x, i) => i === 1 ? x - 1 : +x)) / 864e5) % DAYP.length];
@@ -5561,8 +5580,8 @@ var _a, _b;
       return null;
     }
     for (const k of Object.keys(diff)) if (!(k in base) || typeof diff[k] !== typeof base[k] || Array.isArray(diff[k]) !== Array.isArray(base[k])) delete diff[k];
-    const stats2 = !!(fl & 1), at = new Date(n36(f[26]) * 6e4).toISOString(), teams = Math.min(10, Math.max(1, n36(f[31]))), team = unhex(f[29]).slice(0, 26) || "XI", slot = Math.min(9, +f[5] || 0), n = (i) => Math.min(9999, n36(f[i]));
-    return { id: f[32] + "-" + f[33], name: unhex(f[28]).slice(0, 24) || "A friend", run: {
+    const stats2 = !!(fl & 1), at = new Date(n36(f[26]) * 6e4).toISOString(), teams = Math.min(10, Math.max(1, n36(f[31]))), team = ((x) => bad2(x) ? "" : x)(unhex(f[29]).slice(0, 26)) || "XI", slot = Math.min(9, +f[5] || 0), n = (i) => Math.min(9999, n36(f[i]));
+    return { id: f[32] + "-" + f[33], name: ((x) => bad2(x) ? "" : x)(unhex(f[28]).slice(0, 24)) || "Player", run: {
       pid: f[27],
       mode,
       pool: pk,
@@ -5967,6 +5986,11 @@ ${LINK}#setup-daily`, "Invite copied. Paste it into your group chat."),
   });
   document.addEventListener("change", (e) => {
     const t = e.target, k = t.dataset.c;
+    if (t.dataset.t === "team" && bad2(t.value)) {
+      t.value = "";
+      cfg.seats[+t.dataset.i].team = "";
+      toast("That team name is not allowed.");
+    }
     if (!k) return;
     if (k === "role") {
       UI.role = t.value;
@@ -6004,6 +6028,11 @@ ${LINK}#setup-daily`, "Invite copied. Paste it into your group chat."),
     e.preventDefault();
     const f = e.target, i = f.querySelector("input"), v = i.value;
     if (!v.trim()) return i.focus();
+    if (f.dataset.f !== "paste" && bad2(v)) {
+      i.value = "";
+      toast("That name is not allowed. Pick another.");
+      return i.focus();
+    }
     (_b2 = (_a2 = { addseat: () => {
       const id = addPerson2(v);
       if (!cfg.seats.some((s) => s.pid === id)) {
