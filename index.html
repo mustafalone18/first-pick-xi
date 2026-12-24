@@ -140,6 +140,8 @@ details{border-bottom:1px solid var(--line)}summary{cursor:pointer;padding:11px 
 #dlg h3{margin-bottom:6px}
 /* iPhones before iOS 14.5 have no gap between flex items */
 @supports not (inset:0){.row>*,.seg>*,.strip>*,.bdg>*{margin:0 8px 8px 0}.top>*,.bar .wrap>*,.top nav>*{margin-right:10px}.line>*{margin:0 6px}.stackbar i{margin-right:2px}}
+
+.pstat{margin:0;display:grid;gap:0}.pstat div{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr);gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}.pstat dt{color:var(--mute)}.pstat dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -3431,6 +3433,47 @@ var __spreadValues = (a, b) => {
 var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 (function(root) {
   "use strict";
+  const LN2 = 0.6931471805599453;
+  function dlog(x) {
+    if (!(x > 0)) return -745;
+    let e = 0;
+    while (x >= 1.4142135623730951) {
+      x *= 0.5;
+      e++;
+    }
+    while (x < 0.7071067811865476) {
+      x *= 2;
+      e--;
+    }
+    const s = (x - 1) / (x + 1), s2 = s * s;
+    let t = s, sum = s;
+    for (let n = 3; n <= 25; n += 2) {
+      t *= s2;
+      sum += t / n;
+    }
+    return e * LN2 + 2 * sum;
+  }
+  function dexp(x) {
+    if (x > 700) x = 700;
+    if (x < -700) return 0;
+    let k = Math.round(x / LN2);
+    const r = x - k * LN2;
+    let t = 1, sum = 1;
+    for (let n = 1; n <= 18; n++) {
+      t *= r / n;
+      sum += t;
+    }
+    while (k > 0) {
+      sum *= 2;
+      k--;
+    }
+    while (k < 0) {
+      sum *= 0.5;
+      k++;
+    }
+    return sum;
+  }
+  const dpow = (x, y) => x <= 0 ? 0 : dexp(y * dlog(x));
   const COLS = ["n", "c", "h", "bs", "ps", "pos", "k", "role", "td", "m", "r", "avg", "sr", "hs", "c1", "c5", "w", "bavg", "ec", "w5", "ct", "st", "s6", "BT", "BW", "FD", "OV", "lg", "asr", "aec", "bpm", "x", "jf", "jn"];
   const POOLS = {
     test: { name: "Test, all time", short: "Test", fmt: "test" },
@@ -3587,7 +3630,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   function filterPool(pool, R) {
     return pool.P.filter((p) => (!R.teams.length || p.teams.some((t) => R.teams.includes(t))) && (!R.decades.length || p.td.some((x) => R.decades.includes(x.y) && (!R.teams.length || R.teams.includes(x.t)))) && (R.hand === "any" || p.h === R.hand) && (!R.ceiling || p.OV <= R.ceiling) && (!R.maxM || p.m <= R.maxM) && (!R.legendsOnly || p.lg));
   }
-  const price = (p) => Math.max(3, Math.round(3 + 22 * Math.pow(Math.max(0, p.OV - 48) / 51, 2.1)));
+  const price = (p) => Math.max(3, Math.round(3 + 22 * dpow(Math.max(0, p.OV - 48) / 51, 2.1)));
   function tally(sq) {
     const t = { n: sq.length, k: 0, b: 0, ar: 0, star: 0, os: 0, c: {} };
     for (const p of sq) {
@@ -3702,7 +3745,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   function cpuWorth(T, p, R, isIPL, r, skill) {
     if (blocked(T.sq, p, R, isIPL)) return 0;
     const left = 11 - T.sq.length, cap = T.purse - (left - 1), share = T.purse / left;
-    const v = share * Math.exp((wants(T.sq, p) - 71) / 11) * (1 + r.norm() * (skill === "easy" ? 0.35 : skill === "hard" ? 0.1 : 0.2));
+    const v = share * dexp((wants(T.sq, p) - 71) / 11) * (1 + r.norm() * (skill === "easy" ? 0.35 : skill === "hard" ? 0.1 : 0.2));
     const floor = left <= 5 && p.OV >= 68 ? share * 0.75 : 0;
     return Math.max(0, Math.min(cap, Math.round(Math.max(Math.min(v, share * 3.6), floor))));
   }
@@ -3744,7 +3787,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   const suggestGround = (sq) => groundFit(sq)[0];
   function defaultPlan(sq, fmt) {
     const bw = sq.filter((p) => p.BW > 0).sort((a, b) => b.BW - a.BW), five = bw.slice(0, 5);
-    const suit = (p, k) => p.BW * Math.pow(p.M.bW[k] / p.M.bR[k], 1.2) * (k === 0 && p.ps === "S" ? 0.9 : 1);
+    const suit = (p, k) => p.BW * dpow(p.M.bW[k] / p.M.bR[k], 1.2) * (k === 0 && p.ps === "S" ? 0.9 : 1);
     let open, death = [];
     if (fmt === "test") {
       open = five.filter((p) => p.ps !== "S").slice(0, 2);
@@ -3811,7 +3854,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           v = q < 7 ? Math.max(0.02, (x.BW - 38) / 60) * (nb && !x.spin ? 1.5 : nb ? 0.5 : 1) * (over < 10 && L.open.includes(i) ? 2 : 1) / (1 + bowl[i].b / 6 / (over + 8) * 4) * (0.55 + r()) : 1e-3 * r();
         } else {
           const left = (cfg.max - bowl[i].b) / 6, d = L.death.includes(i);
-          v = (q < 5 ? 1 : q < 7 && x.BW >= 45 ? 0.5 : 0.02 + x.BW / 4e3) * (0.5 + x.BW / 100) * (0.6 + left / (cfg.max / 6)) * (0.7 + 0.6 * r()) * Math.pow(x.M.bW[k] / x.M.bR[k], 1.5);
+          v = (q < 5 ? 1 : q < 7 && x.BW >= 45 ? 0.5 : 0.02 + x.BW / 4e3) * (0.5 + x.BW / 100) * (0.6 + left / (cfg.max / 6)) * (0.7 + 0.6 * r()) * dpow(x.M.bW[k] / x.M.bR[k], 1.5);
           if (k === 0 && L.open.includes(i)) v *= 2.5;
           if (k === 2 && d) v *= 4;
           if (k < 2 && d && cfg.max - bowl[i].b <= keep) v *= 0.03;
@@ -3854,8 +3897,8 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         mr *= b.M.tR[l.ti];
       }
       if (F === "test") mw *= sp ? WEAR[n] : over % 80 < 18 ? 1.12 : 0.95;
-      const pW = Math.min(0.45, W * Math.pow(b.wb, 0.95) * Math.pow(l.ww, 0.95) * Math.pow(a, 1.65) * set * (sp ? pit[2] : pit[0]) * L.fw * mw);
-      let e = R * Math.pow(b.rb, 0.9) * Math.pow(l.rr, 0.9) * Math.pow(a, 0.85) * (sp ? pit[3] : pit[1]) * L.fr * mr;
+      const pW = Math.min(0.45, W * dpow(b.wb, 0.95) * dpow(l.ww, 0.95) * dpow(a, 1.65) * set * (sp ? pit[2] : pit[0]) * L.fw * mw);
+      let e = R * dpow(b.rb, 0.9) * dpow(l.rr, 0.9) * dpow(a, 0.85) * (sp ? pit[3] : pit[1]) * L.fr * mr;
       if (r() < (F === "test" ? 8e-3 : 0.032)) {
         runs++;
         if (F !== "test") {
@@ -3888,7 +3931,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         if (wk < 10) st = next++;
       } else {
         e = e / (1 - pW);
-        let p6 = b.s6 / 1e3 * Math.pow(a, 1.3) * Math.pow(l.rr, 0.6), p4 = cfg.k4 * e, x = e - 4 * p4 - 6 * p6;
+        let p6 = b.s6 / 1e3 * dpow(a, 1.3) * dpow(l.rr, 0.6), p4 = cfg.k4 * e, x = e - 4 * p4 - 6 * p6;
         if (x < 0.25 * e) {
           p6 = Math.max(0, (0.75 * e - 4 * p4) / 6);
           x = 0.25 * e;
@@ -4190,7 +4233,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   }
   function score(xi, perf, rec, mode, R) {
     const q = Math.max(0, Math.min(1, (xi - 40) / Math.max(1, perf - 40)));
-    const strength = Math.round(600 * Math.pow(q, 1.15));
+    const strength = Math.round(600 * dpow(q, 1.15));
     const res = Math.round(320 * (rec.w + rec.d / 2) / Math.max(1, rec.p));
     const title = rec.champ ? 80 : rec.runner ? 40 : 0, d = difficulty(mode, R);
     const base = strength + res + title;
@@ -4232,9 +4275,13 @@ var _a, _b;
     let t = s.split(/[^a-z]+/).filter(Boolean);
     if (t.length > 1 && t.every((x) => x.length <= 2)) t = [t.join("")];
     return t.some((x) => NAUGHTY.anyRe.test(x) || NAUGHTY.wordRe.test(x));
+  }, whoGate2 = function() {
+    const l = locals();
+    view.innerHTML = `<section class="grass"><div class="wrap sec stackv"><h1>${l.length ? "Who is playing on this phone?" : "Welcome to First Pick XI"}</h1><p class="lead">${l.length ? "Pick your name once and this phone will remember it." : "Tell us your name once. This phone will remember you, and your scores go on the tables under it."}</p>
+    ${l.length ? `<div class="row">${l.map((p) => `<button class="onG" data-a="iam" data-v="${esc(p.id)}">${esc(p.name)}</button>`).join("")}</div>` : ""}<form class="row" data-f="iamnew"><input id="iname" aria-label="Your name" placeholder="${l.length ? "Someone new" : "Your name"}" maxlength="24" autocomplete="off"><button class="onG">${l.length ? "Add me" : "Start"}</button></form></div></section>`;
   }, addPerson2 = function(name) {
     name = name.trim().slice(0, 24);
-    if (!name) return null;
+    if (!name || nameTaken(name)) return null;
     const e = people().find((p) => p.name.toLowerCase() === name.toLowerCase());
     if (e) return e.id;
     ls.set("hide", ls.get("hide", []).filter((n) => n !== name.toLowerCase()));
@@ -4270,17 +4317,17 @@ var _a, _b;
     if (location.hash === "#" + h) render();
     else location.hash = h;
   }, newCfg2 = function(mode) {
-    const last = ls.get("cfg-" + mode, null), pp = people();
+    const last = ls.get("cfg-" + mode, null), pp = locals();
     if (last) {
       last.R = __spreadValues(__spreadValues({}, defaults(mode)), last.R);
       if (last.v !== EV) {
         last.R.pitch = "grounds";
         last.v = EV;
       }
-      last.seats = last.seats.filter((s) => s.cpu || DB.people[s.pid]);
+      last.seats = last.seats.filter((s) => s.cpu || DB.people[s.pid] && !DB.people[s.pid].ext);
       return last;
     }
-    const c = { v: EV, mode, pool: ls.get("pool", "test"), R: __spreadProps(__spreadValues({}, defaults(mode)), { stats: mode === "blind" || ls.get("stats", true) }), preset: "Standard", seats: pp[0] ? [{ pid: pp[0].id }] : [] };
+    const c = { v: EV, mode, pool: ls.get("pool", "test"), R: __spreadProps(__spreadValues({}, defaults(mode)), { stats: mode === "blind" || ls.get("stats", true) }), preset: "Standard", seats: pp[0] ? [{ pid: meId() || pp[0].id }] : [] };
     if (c.pool === "ipl") c.R.overseas = 4;
     if (!MODES[mode].solo) for (let i = 0; i < 3; i++) c.seats.push({ cpu: true });
     return c;
@@ -4316,8 +4363,8 @@ var _a, _b;
     if (!seat.cpu) toast("No legal player was left, so the squad limits are lifted for you.");
   }, drawRoom2 = function() {
     const s = cur(), solo = MODES[G.mode].solo, tot = G.seats.length * 11, rd = G.mode === "auction" ? "" : G.mode === "cap" ? `${s.sq.length} of 11 signed` : `Pick ${Math.min(11, s.sq.length + 1)} of 11`;
-    view.innerHTML = `<div class="bar"><div class="wrap"><span class="big" id="who">${G.mode === "auction" ? "Auction" : esc(s.cpu ? s.team + " picking" : G.seats.length > 1 ? s.name + " to pick" : MODES[G.mode].name)}</span><span>${G.ch ? `<b>Beat ${G.ch.score}.</b> ` : ""}${E.POOLS[G.pool].short}, stats ${G.R.stats ? "on" : "off"}. ${rd}${G.mode === "cap" ? `. <b>${s.purse}</b> left to spend` : G.mode === "spin" || G.mode === "daily" ? `. <b>${s.rr}</b> re-spins left` : ""}</span>
-    <span class="row" style="margin-left:auto">${G.mode === "snake" && G.log.some((l) => !G.seats[l.s].cpu) ? '<button class="tiny" data-a="undo">Undo my pick</button>' : ""}${G.R.clock || G.mode === "auction" ? `<button class="tiny" data-a="pause">${UI.paused ? "Continue" : "Pause"}</button>` : ""}<button class="tiny phone" data-a="toxi">See XI</button><button class="tiny" data-a="quit">Quit</button></span></div><div class="clk" id="clk" ${G.R.clock || G.mode === "auction" && G.R.bid ? "" : "hidden"}><div></div></div></div>
+    view.innerHTML = `<div class="bar"><div class="wrap"><span class="big" id="who">${G.online && !G.online.solo ? esc(whoText()) : G.mode === "auction" ? "Auction" : esc(s.cpu ? s.team + " picking" : G.seats.length > 1 ? s.name + " to pick" : MODES[G.mode].name)}</span><span>${G.ch ? `<b>Beat ${G.ch.score}.</b> ` : ""}${E.POOLS[G.pool].short}, stats ${G.R.stats ? "on" : "off"}. ${rd}${G.mode === "cap" ? `. <b>${s.purse}</b> left to spend` : G.mode === "spin" || G.mode === "daily" ? `. <b>${s.rr}</b> re-spins left` : ""}</span>
+    <span class="row" style="margin-left:auto">${G.online && !G.online.solo ? !netMine() && cur().remote && G.online.host ? '<button class="tiny" data-a="netauto">Pick for them</button>' : "" : G.mode === "snake" && G.log.some((l) => !G.seats[l.s].cpu) ? '<button class="tiny" data-a="undo">Undo my pick</button>' : ""}${(G.R.clock || G.mode === "auction") && !G.online ? `<button class="tiny" data-a="pause">${UI.paused ? "Continue" : "Pause"}</button>` : ""}<button class="tiny phone" data-a="toxi">See XI</button><button class="tiny" data-a="quit">Quit</button></span></div><div class="clk" id="clk" ${G.R.clock || G.mode === "auction" && G.R.bid ? "" : "hidden"}><div></div></div></div>
   <div class="wrap room"><div class="stackv" id="main"></div><aside class="side" id="side"></aside></div>`;
     drawSide2();
     drawMain2();
@@ -4429,6 +4476,10 @@ var _a, _b;
     }
     el.innerHTML = strip() + browser2(avail(s), !s.cpu, s.cpu ? G.seats.find((x) => !x.cpu) || s : s);
   }, next2 = function() {
+    if (G.online && !G.online.solo) {
+      netArm2();
+      return netPoll();
+    }
     if (!(G.spin && !UI.spun)) quiet();
     if (route() !== "draft") return;
     if (G.mode === "auction") return lotNext2();
@@ -4469,6 +4520,14 @@ var _a, _b;
     toast("Out of time. " + (G.R.hideNames ? "A player was" : p.n + " was") + " picked for you.");
     take2(p.i);
   }, take2 = function(i) {
+    if (G.online && !G.online.solo) {
+      const s0 = cur(), p0 = POOL.P[i];
+      if (!netMine() || UI.sending) return;
+      if (!p0 || why(s0, p0)) return toast(why(s0, p0) || "Not available");
+      quiet();
+      UI.dl = 0;
+      return netWrite2(i);
+    }
     const s = cur(), p = POOL.P[i];
     if (!p || why(s, p)) return toast(why(s, p) || "Not available");
     s.sq.push(i);
@@ -4716,9 +4775,9 @@ var _a, _b;
     go2("lineup");
   }, playSeason2 = function() {
     if (RES && RES.id === G.id) return RES;
-    const r = E.rng(G.sseed), R = G.R, pf = perfect2(POOL, R), T = G.seats.map((s) => __spreadValues({ name: s.team, sq: sqOf(s), order: s.ord.map((i) => POOL.P[i]), seat: s }, s.cpu ? {} : { cap: s.cap, home: s.home, plan: { order: s.bo, death: s.death } }));
+    const r = E.rng(G.sseed), R = G.R, pf = perfect2(POOL, R), T = G.seats.map((s) => __spreadValues({ name: s.team, sq: sqOf(s), order: s.ord.map((i) => POOL.P[i]), seat: s }, s.cpu && !s.remote ? {} : { cap: s.cap, home: s.home, plan: { order: s.bo, death: s.death } }));
     let teams = T;
-    if (MODES[G.mode].solo) teams = [...T, ...E.rivals(legalList().length > 120 ? legalList() : POOL.P, R, ipl(), r, R.comp === "series" ? 1 : Math.max(1, 8 - T.length), R.cpu)];
+    if (MODES[G.mode].solo) teams = [...T, ...E.rivals(legalList().length > 120 ? legalList() : POOL.P, R, ipl(), r, R.comp === "series" ? T.length > 1 ? 0 : 1 : Math.max(1, 8 - T.length), R.cpu)].slice(0, R.comp === "series" ? 2 : 99);
     teams.forEach((t) => {
       var _a2;
       t.kpi = (_a2 = t.sq.filter((p) => p.k).sort((a, b) => b.FD - a.FD)[0]) == null ? void 0 : _a2.i;
@@ -4851,7 +4910,7 @@ var _a, _b;
     if (!r || !recipe(r)) return;
     const l = bestOf(runs().filter((x) => didOf(x) === didOf(r))), who = nameOf(r);
     open(`<h2>Beat ${esc(who)}'s ${+r.score}</h2><p>${MODES[r.mode].name}, ${E.POOLS[r.pool].name}, stats ${statsOn(r) ? "on" : "off"}. You get ${SAME[r.mode]}, the same rules and the same rivals.${MODES[r.mode].solo ? "" : " The computer plays every other team."}</p>
-  <h3>Who is taking it on?</h3><div class="row">${people().map((p) => `<button class="pri" data-a="chalgo" data-v="${esc(id)}" data-k="${esc(p.id)}">${esc(p.name)}</button>`).join("")}</div><form class="row" data-f="chalnew" data-v="${esc(id)}"><input id="cname" aria-label="New person" placeholder="Someone new" maxlength="24" autocomplete="off"><button>Add and play</button></form>
+  <h3>Who is taking it on?</h3><div class="row">${meFirst(locals()).map((p) => `<button class="pri" data-a="chalgo" data-v="${esc(id)}" data-k="${esc(p.id)}">${esc(p.name)}</button>`).join("")}</div><form class="row" data-f="chalnew" data-v="${esc(id)}"><input id="cname" aria-label="New person" placeholder="Someone new" maxlength="24" autocomplete="off"><button>Add and play</button></form>
   <div><h3>Scores on this draft</h3>${l.map((x, i) => `<p class="row sp" style="border-top:1px solid var(--line);padding:6px 0"><span>${i + 1}. ${esc(DB.people[x.pid].name)}</span><b>${+x.score}</b></p>`).join("")}</div>${G && G.phase === "draft" ? '<p class="sm mute">Starting this closes your unfinished draft.</p>' : ""}${close}`);
   }, runBox2 = function(id) {
     const r = runs().find((x) => x.id === id);
@@ -4865,7 +4924,7 @@ var _a, _b;
       return `<div class="met" style="grid-template-columns:104px minmax(0,1fr) 46px"><span>${MODES[m].name}</span><div><i style="width:${b / 10}%"></i></div><b>${b || "n/a"}</b></div>`;
     }).join("")}</div><h3>Latest results</h3><div>${s.l.sort((a, b) => a.at < b.at ? 1 : -1).slice(0, 12).map((r) => `<button class="rk" data-a="run" data-v="${esc(r.id)}" style="grid-template-columns:minmax(0,1fr) auto"><span>${MODES[r.mode].name}, ${E.POOLS[r.pool].short}<br><span class="sm mute">${niceDay(r.at)}${r.champ ? ", champions" : ""}</span></span><span class="num" style="color:var(--ink)">${r.score}</span></button>`).join("")}</div>` : '<p class="mute">No finished drafts yet.</p>'}${close}`);
   }, importRun2 = function(d) {
-    if (!DB.people[d.run.pid]) store.put("people", d.run.pid, { name: d.name, col: COLS[E.hash(d.run.pid) % COLS.length], at: d.run.at });
+    if (!DB.people[d.run.pid]) store.put("people", d.run.pid, { name: d.name, col: COLS[E.hash(d.run.pid) % COLS.length], at: d.run.at, ext: 1 });
     if (!DB.runs[d.id]) store.put("runs", d.id, d.run);
   }, copyOut2 = function(t, done) {
     const box = () => open(`<h2>Copy this message</h2><textarea readonly rows="8" id="cpbox" aria-label="Message to copy" style="width:100%;font:15px/1.4 inherit;padding:10px;border-radius:9px;border:1.5px solid var(--line);background:var(--sink);color:var(--ink)">${esc(t)}</textarea><p class="sm mute">Press and hold the text to copy it, then paste it into WhatsApp or iMessage.</p>${close}`);
@@ -4874,6 +4933,133 @@ var _a, _b;
     } catch (e) {
       box();
     }
+  }, parseRoom2 = function(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const m = jp(raw.meta), seats = [];
+    for (const s of arr(raw.seats)) {
+      const j = jp(s);
+      if (!j || typeof j.pid !== "string") break;
+      const name = String(j.name || "").slice(0, 24), team = String(j.team || "").slice(0, 26);
+      seats.push({ pid: j.pid.slice(0, 24), name: bad2(name) || !name.trim() ? "Player" : name, team: bad2(team) ? "" : team });
+    }
+    if (m && (!MODES[m.mode] || !E.POOLS[m.pool] || typeof m.key !== "string")) return { meta: null, seats, picks: [], lines: [] };
+    return { meta: m, seats, picks: arr(raw.picks), lines: arr(raw.lines).map(jp) };
+  }, drawLobby2 = function() {
+    const code = ROOM.code, room = ROOM.room, box = (h) => {
+      view.innerHTML = `<div class="wrap sec"><div class="empty">${h}<a class="btn" href="#play" style="text-decoration:none">Back to the game</a></div></div>`;
+    };
+    if (!room) return box(ROOM.err ? "<h2>That room could not be reached</h2><p>Check your connection, or ask for the code again.</p>" : `<h2>Finding room ${esc(code)}</h2>`);
+    if (!room.meta) return box(`<h2>No room called ${esc(code)}</h2><p>Check the code with whoever made the room.</p>`);
+    const m = room.meta, me = mySeatIn(code, room), solo = MODES[m.mode].solo, host = me >= 0 && room.seats[me].pid === m.host, max = solo ? 6 : 10 - (m.cpus || 0);
+    if (m.v !== EV) return box("<h2>This room is from a different version</h2><p>Refresh the page, then make a new room.</p>");
+    if (ls.get("roomsdone", []).includes(code)) return box("<h2>This room has finished</h2><p>The scores are on the tables. Make a new room for the next draft.</p>");
+    if (m.state === "draft") {
+      if (me >= 0 && me < m.n) return enterRoom2(code, room, me);
+      return box("<h2>This draft has already started</h2><p>Ask the host to make a new room for the next one.</p>");
+    }
+    const pp = meFirst(locals().filter((p) => !room.seats.some((s) => s.pid === p.id)));
+    view.innerHTML = `<section class="grass"><div class="wrap sec stackv"><p class="sm">${roomLabel(m)}</p><h1>Room ${esc(code)}</h1><p class="lead">${solo ? "Everyone drafts on their own phone from the same draw, then all the XIs meet in one season." : "Everyone picks from one pool on their own phone, turn by turn. A player taken is gone."}</p>
+    <div class="row">${me >= 0 ? `<button class="onG" data-a="inviteroom">Copy invite</button>` : ""}${host ? `<button class="onG" data-a="startroom" ${!solo && room.seats.length + (m.cpus || 0) < 2 ? "disabled" : ""}>Start the draft</button>` : ""}</div></div></section>
+  <div class="wrap sec two"><section class="stackv"><h2>In the room</h2><div>${room.seats.map((s, i) => `<div class="tm"><span class="dot" style="background:${COLS[E.hash(s.pid) % COLS.length]}"></span><span><b>${esc(s.name)}</b>${s.pid === m.host ? ' <span class="mute">host</span>' : ""}${i === me ? ' <span class="mute">you</span>' : ""}</span><span></span><span></span></div>`).join("")}${Array.from({ length: solo ? 0 : m.cpus || 0 }, () => '<div class="tm"><span class="dot" style="background:var(--mute)"></span><span class="mute">Computer team</span><span></span><span></span></div>').join("")}</div>
+    <p class="sm mute">${me < 0 ? "" : host ? "Start when everyone is in. Anyone who joins later misses this draft." : "Waiting for the host to start."}</p></section>
+  <section class="stackv">${me >= 0 ? `<h2>Rules</h2><p>${solo ? "" : `${m.cpus || 0} computer team${m.cpus === 1 ? "" : "s"}. `}${m.R.clock ? `${m.R.clock} seconds a pick. ` : "No pick clock. "}${m.R.comp === "series" ? "Five-match series if two teams, otherwise a league." : m.R.comp === "cup" ? "League, semi-finals and final." : "League and final."}</p>` : room.seats.length >= max ? "<h2>This room is full</h2>" : `<h2>Join as</h2><div class="row">${pp.map((p) => `<button class="pri" data-a="joinroom" data-v="${esc(p.id)}">${esc(p.name)}</button>`).join("")}</div><form class="row" data-f="joinnew"><input id="rname" aria-label="Your name" placeholder="Your name" maxlength="24" autocomplete="off"><button>Join</button></form>`}</section></div>`;
+  }, enterRoom2 = function(code, room, me) {
+    clearTimeout(ROOM.timer);
+    const m = room.meta, solo = !!MODES[m.mode].solo, hs = room.seats.slice(0, m.n), my = hs[me];
+    if (!DB.people[my.pid]) return toast("This seat belongs to another phone.");
+    const seats = solo ? [{ pid: my.pid }] : [...hs.map((h, i) => i === me ? { pid: my.pid } : { cpu: true, remote: h, team: h.team || h.name + "'s XI" }), ...Array.from({ length: m.cpus || 0 }, () => ({ cpu: true }))];
+    const R = __spreadValues(__spreadValues({}, defaults(m.mode)), cleanR(m.R));
+    if (!solo && (R.comp === "series" && seats.length !== 2 || R.comp === "cup" && seats.length < 4)) R.comp = "league";
+    begin({ mode: m.mode, pool: m.pool, preset: "Custom", R, seats }, { key: m.key, online: { code, me: solo ? 0 : me, seat: me, solo, n: m.n, host: m.host === my.pid } });
+  }, netAutoIdx2 = function() {
+    const s = cur();
+    unstick2(s);
+    const p = roll((r) => E.cpuPick(sqOf(s), avail(s).slice().sort((a, b) => b.OV - a.OV), rules(s), ipl(), r, s.cpu && !s.remote ? G.R.cpu : "normal"));
+    return p ? p.i : -1;
+  }, netWrite2 = function(i) {
+    const n = G.turn;
+    UI.sending = 1;
+    rapi(`${G.online.code}/picks/${n}`, i).catch(() => {
+    }).then(() => {
+      UI.sending = 0;
+      netPoll();
+    });
+  }, netArm2 = function() {
+    quiet();
+    if (route() !== "draft" || !G || G.phase !== "draft") return;
+    const s = cur();
+    UI.dl = 0;
+    if (netMine()) {
+      unstick2(s);
+      startClock2();
+    } else if (!s.remote) later(() => {
+      const i = netAutoIdx2();
+      if (i >= 0) netWrite2(i);
+    }, (G.online.host ? 700 : 4500) + Math.random() * 1500);
+    else if (G.R.clock) later(() => {
+      const i = netAutoIdx2();
+      if (i >= 0) netWrite2(i);
+    }, (G.R.clock + 6) * 1e3 + Math.random() * 2e3);
+  }, netSubmit2 = function() {
+    const s = mySeat(), o = G.online;
+    G.phase = "wait";
+    keepGame();
+    rapi(`${o.code}/lines/${o.seat}`, JSON.stringify({ o: s.ord, b: s.bo, d: s.death, c: s.cap, h: s.home })).catch(() => {
+    }).then(() => go2("wait"));
+  }, netSeason2 = function(room) {
+    const o = G.online, hs = room.seats.slice(0, o.n), ok = (l) => l && Array.isArray(l.o) && l.o.length === 11 && new Set(l.o).size === 11 && l.o.every((i) => Number.isInteger(i) && POOL.P[i]);
+    const tac = (s, l) => {
+      if (!ok(l) || !o.solo && !l.o.every((i) => s.sq.includes(i))) return;
+      s.ord = l.o.slice();
+      if (o.solo) s.sq = l.o.slice();
+      const pl = E.defaultPlan(sqOf(s), POOL.fmt), all = pl.order.slice().sort((a, b) => a - b).join();
+      if (Array.isArray(l.b) && l.b.slice().sort((a, b) => a - b).join() === all) {
+        s.bo = l.b.slice();
+        s.death = (Array.isArray(l.d) ? l.d : []).filter((i) => s.bo.includes(i)).slice(0, 2);
+      } else {
+        s.bo = pl.order;
+        s.death = pl.death;
+      }
+      s.cap = s.sq.includes(l.c) ? l.c : sqOf(s).slice().sort((x, y) => y.m - x.m)[0].i;
+      s.home = Number.isInteger(l.h) && l.h >= 0 && l.h < E.GROUNDS.length ? l.h : E.suggestGround(sqOf(s));
+    };
+    const dflt = (s) => {
+      s.ord = E.autoOrder(sqOf(s)).map((p) => p.i);
+      const pl = E.defaultPlan(sqOf(s), POOL.fmt);
+      s.bo = pl.order;
+      s.death = pl.death;
+      s.cap = sqOf(s).slice().sort((x, y) => y.m - x.m)[0].i;
+      s.home = E.suggestGround(sqOf(s));
+    };
+    if (o.solo) {
+      const mine = G.seats.find((s) => !s.cpu), seats = [];
+      mine.sq = mine.ord.slice();
+      hs.forEach((h, i) => {
+        if (i === o.seat) return seats.push(mine);
+        const l = room.lines[i];
+        if (!ok(l)) return;
+        const s = { cpu: true, remote: true, pid: null, name: h.name, team: h.team || h.name + "'s XI", col: COLS[E.hash(h.pid) % COLS.length], sq: [], slot: 0, purse: 0, rr: 0 };
+        s.sq = l.o.slice();
+        tac(s, l);
+        seats.push(s);
+      });
+      G.seats = seats;
+      if (G.R.comp === "series" && seats.length > 2) G.R.comp = "league";
+    } else hs.forEach((h, i) => {
+      const s = G.seats[i];
+      if (i === o.me && !ok(room.lines[i])) {
+        dflt(s);
+        toast("The room started without your tactics, so the usual ones were used.");
+      } else if (i !== o.me) tac(s, room.lines[i]);
+    });
+    ls.set("roomsdone", [...ls.get("roomsdone", []).slice(-20), o.code]);
+    G.phase = "done";
+    UI = {};
+    RES = null;
+    saveRuns2(playSeason2());
+    keepGame();
+    remote.sync();
+    go2("result");
   }, startDaily2 = function(pid) {
     const day = today(), key = dayPool(day);
     begin({ mode: "daily", pool: key, preset: "Standard", R: dailyR(key, ls.get("stats", true)), seats: [{ pid }] }, { key: day, day });
@@ -4908,12 +5094,16 @@ var _a, _b;
       if (G.turn >= G.ord.length) G.turn = G.ord.length;
     }
     for (const id of Object.keys(DB.people)) if (bad2(DB.people[id].name)) store.put("people", id, __spreadProps(__spreadValues({}, DB.people[id]), { name: "Player" }));
+    for (const id of Object.keys(DB.people)) {
+      const p = DB.people[id];
+      if (!p.ext && /:00\.000Z$/.test(p.at || "") && p.col === COLS[E.hash(id) % COLS.length]) store.put("people", id, __spreadProps(__spreadValues({}, p), { ext: 1 }));
+    }
     for (const id of Object.keys(DB.runs)) if (bad2(DB.runs[id].team)) store.put("runs", id, __spreadProps(__spreadValues({}, DB.runs[id]), { team: "XI" }));
     render();
     store.start();
     remote.sync();
   };
-  var bad = bad2, addPerson = addPerson2, perfect = perfect2, shirt = shirt2, slots = slots2, ground = ground2, lineStats = lineStats2, go = go2, newCfg = newCfg2, trouble = trouble2, preset = preset2, unstick = unstick2, drawRoom = drawRoom2, drawSide = drawSide2, plRow = plRow2, filtered = filtered2, browser = browser2, listHTML = listHTML2, spinFor = spinFor2, drawMain = drawMain2, next = next2, startClock = startClock2, tickClock = tickClock2, take = take2, nextHand = nextHand2, undo = undo2, autofill = autofill2, lock = lock2, setLots = setLots2, lotNext = lotNext2, quick = quick2, lotRun = lotRun2, bid = bid2, pass = pass2, sell = sell2, drawLot = drawLot2, finish = finish2, playSeason = playSeason2, saveRuns = saveRuns2, stumps = stumps2, stars = stars2, finalBox = finalBox2, drawWorm = drawWorm2, scorecard = scorecard2, rankRow = rankRow2, ranks = ranks2, deep = deep2, chalBox = chalBox2, runBox = runBox2, personBox = personBox2, importRun = importRun2, copyOut = copyOut2, startDaily = startDaily2, startChal = startChal2, boot = boot2;
+  var bad = bad2, whoGate = whoGate2, addPerson = addPerson2, perfect = perfect2, shirt = shirt2, slots = slots2, ground = ground2, lineStats = lineStats2, go = go2, newCfg = newCfg2, trouble = trouble2, preset = preset2, unstick = unstick2, drawRoom = drawRoom2, drawSide = drawSide2, plRow = plRow2, filtered = filtered2, browser = browser2, listHTML = listHTML2, spinFor = spinFor2, drawMain = drawMain2, next = next2, startClock = startClock2, tickClock = tickClock2, take = take2, nextHand = nextHand2, undo = undo2, autofill = autofill2, lock = lock2, setLots = setLots2, lotNext = lotNext2, quick = quick2, lotRun = lotRun2, bid = bid2, pass = pass2, sell = sell2, drawLot = drawLot2, finish = finish2, playSeason = playSeason2, saveRuns = saveRuns2, stumps = stumps2, stars = stars2, finalBox = finalBox2, drawWorm = drawWorm2, scorecard = scorecard2, rankRow = rankRow2, ranks = ranks2, deep = deep2, chalBox = chalBox2, runBox = runBox2, personBox = personBox2, importRun = importRun2, copyOut = copyOut2, parseRoom = parseRoom2, drawLobby = drawLobby2, enterRoom = enterRoom2, netAutoIdx = netAutoIdx2, netWrite = netWrite2, netArm = netArm2, netSubmit = netSubmit2, netSeason = netSeason2, startDaily = startDaily2, startChal = startChal2, boot = boot2;
   "use strict";
   const $ = (s) => document.querySelector(s), view = $("#view"), dlg = $("#dlg");
   dlg.showModal = () => {
@@ -5072,6 +5262,22 @@ var _a, _b;
   const recipe = (r) => r.ev === EV && r.c ? r.c : null;
   const dailyR = (key, st) => __spreadProps(__spreadValues({}, defaults("daily")), { stats: st, overseas: key === "ipl" ? 4 : 11 });
   const board = (mode, pool2, st, day) => runs().filter((r) => official(r) && r.mode === mode && statsOn(r) === st && (mode === "daily" ? !day || r.day === day : r.pool === pool2));
+  const locals = () => people().filter((p) => !p.ext);
+  const nameTaken = (name) => people().some((p) => p.ext && p.name.toLowerCase() === String(name).trim().toLowerCase());
+  const meId = () => {
+    const id = ls.get("me", null);
+    if (id && DB.people[id] && !DB.people[id].ext) return id;
+    const l = locals();
+    if (id !== "-" && l.length === 1) {
+      ls.set("me", l[0].id);
+      return l[0].id;
+    }
+    return null;
+  };
+  const meFirst = (l) => {
+    const m = meId();
+    return l.slice().sort((x, y) => (y.id === m) - (x.id === m));
+  };
   const A = (d, x = "") => `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="var(--g1)"/>${d}${x}</svg>`;
   const ball = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#b3122b"/><path d="M${x - r * 0.35} ${y - r * 0.92}q${r * 0.5} ${r * 0.92} 0 ${r * 1.84}" fill="none" stroke="#fff" stroke-width="1.4" stroke-dasharray="2 1.5"/>`;
   const MODES = {
@@ -5162,13 +5368,19 @@ var _a, _b;
   const cap1 = (s) => s[0].toUpperCase() + s.slice(1);
   const route = () => location.hash.slice(1).split("-")[0] || "play";
   const VIEWS = {};
+  const phaseRoute = () => G.phase === "line" ? "lineup" : G.phase === "wait" ? "wait" : G.phase === "done" ? "result" : "draft";
   let shown = "";
   async function render() {
     var _a2, _b2;
     const r = route(), v = VIEWS[r] ? r : "play";
     if (v !== "draft") quiet();
-    document.querySelectorAll(".top nav a").forEach((a) => a.getAttribute("href") === "#" + ({ setup: "play", draft: "play", lineup: "play", result: "play" }[v] || v) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+    document.querySelectorAll(".top nav a").forEach((a) => a.getAttribute("href") === "#" + ({ setup: "play", draft: "play", lineup: "play", result: "play", room: "play", wait: "play" }[v] || v) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
     const f = (_a2 = document.activeElement) == null ? void 0 : _a2.id;
+    if (!window.claude && !meId() && !["tables", "people", "s"].includes(v)) {
+      whoGate2();
+      shown = "";
+      return;
+    }
     try {
       await VIEWS[v]();
     } catch (e) {
@@ -5196,7 +5408,7 @@ var _a, _b;
     };
     view.innerHTML = `<section class="grass"><div class="wrap hero"><div class="stackv"><h1>Pick your XI. Play the season.</h1>
     <p class="lead">Seven ways to draft from real career records, on your own or with everyone round one screen. Every XI then plays a simulated season and scores out of 1,000.</p>
-    <div class="row">${G && G.phase !== "done" ? `<button class="onG" data-a="resume">Resume ${MODES[G.mode].name.toLowerCase()}</button>` : ""}<button class="${G && G.phase !== "done" ? "lineG" : "onG"}" data-a="mode" data-v="daily">Play today's draft</button><button class="lineG" data-a="mode" data-v="snake">Draft with friends</button><button class="lineG" data-a="invite">Invite friends</button></div></div>
+    <div class="row">${G && G.phase !== "done" ? `<button class="onG" data-a="resume">Resume ${MODES[G.mode].name.toLowerCase()}</button>` : ""}<button class="${G && G.phase !== "done" ? "lineG" : "onG"}" data-a="mode" data-v="daily">Play today's draft</button><button class="lineG" data-a="mode" data-v="snake">Draft with friends</button><button class="lineG" data-a="invite">Invite friends</button>${BOARD ? '<button class="lineG" data-a="askjoin">Join a room</button>' : ""}</div>${meId() ? `<p class="sm">Playing as <b>${esc(DB.people[meId()].name)}</b> on this phone. <button class="tiny lineG" data-a="notme">Not you?</button></p>` : ""}</div>
     <div class="stackv"><div id="heroG">${ground2([])}</div><div class="row" style="justify-content:center"><label for="hp" class="sm">Highest-rated XI</label><select id="hp" data-c="heropool">${Object.entries(E.POOLS).map(([k, p]) => `<option value="${k}" ${k === key ? "selected" : ""}>${p.name}</option>`).join("")}</select></div></div></div></section>
   <section class="wrap sec stackv"><h2>Choose a draft</h2><div class="modes">${Object.keys(MODES).map(card).join("")}</div></section>
   <section class="alt"><div class="wrap sec two"><div class="stackv"><h2>How scoring works</h2><p>Every draft type uses the same scale, so a 700 always means a very good XI. Each draft type, format and stats setting has its own table, and you can challenge any score on them by playing the same draft.</p>
@@ -5223,7 +5435,7 @@ var _a, _b;
     if (m === "daily") return dailyStart();
     if (!cfg || cfg.mode !== m) cfg = newCfg2(m);
     const P = POOL = await pool(cfg.pool), M = MODES[m], R = cfg.R, multi = !M.solo, ipl2 = P.key === "ipl";
-    const list = E.filterPool(P, R), ideal = perfect2(P, R), bad3 = trouble2(P, list, ideal), dif = E.difficulty(m, R), pp = people();
+    const list = E.filterPool(P, R), ideal = perfect2(P, R), bad3 = trouble2(P, list, ideal), dif = E.difficulty(m, R), pp = locals();
     const yn = [[false, "Off"], [true, "On"]], mine = Object.entries(DB.presets).filter(([, x]) => x.mode === m);
     view.innerHTML = `<div class="wrap sec"><div class="row" style="margin-bottom:20px"><span style="width:64px;height:64px">${M.art}</span><div><h1 style="font-size:40px">${M.name}</h1><p class="mute">${M.d}</p></div></div>
   <div class="setup"><div>
@@ -5259,7 +5471,7 @@ var _a, _b;
     <form data-f="savepreset" class="row" style="flex-wrap:nowrap"><input id="psname" aria-label="Preset name" placeholder="Name these rules" maxlength="28"><button>Save</button></form>${DB.presets[cfg.preset] ? '<button class="tiny ghost" data-a="delpreset">Delete this preset</button>' : ""}</div>
     <p><b>${fmt(list.length)}</b> players in the pool. ${multi ? `<b>${cfg.seats.length}</b> teams.` : ""}</p>
     <p>Score multiplier <b>×${dif.x.toFixed(2)}</b><span class="sm mute hideS">${dif.list.length ? ". " + dif.list.map(([k, v]) => `${k} ${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}`).join(", ") : ""}</span></p>
-    ${bad3 ? `<p style="color:var(--red);font-weight:600">${esc(bad3)}</p>` : ""}<button class="pri" data-a="start" ${bad3 ? "disabled" : ""}>Start the draft</button></aside></div></div>`;
+    ${bad3 ? `<p style="color:var(--red);font-weight:600">${esc(bad3)}</p>` : ""}<button class="pri" data-a="start" ${bad3 ? "disabled" : ""}>Start the draft</button>${BOARD && m !== "auction" ? `<button data-a="mkroom" ${bad3 && !/series|Semi|two teams|remove a team/.test(bad3) ? "disabled" : ""}>Create online room</button><p class="sm mute">An online room lets friends ${multi ? "pick" : "draft"} on their own phones. ${multi ? "Computer teams you add here stay in." : ""}</p>` : ""}</aside></div></div>`;
   };
   const DAYP = ["odi", "test", "ipl", "t20i", "odiw", "test", "odi", "lg", "t20iw", "t20i"];
   const dayPool = (day) => DAYP[Math.floor(Date.UTC(...day.split("-").map((x, i) => i === 1 ? x - 1 : +x)) / 864e5) % DAYP.length];
@@ -5268,8 +5480,8 @@ var _a, _b;
     return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
   };
   async function dailyStart() {
-    const day = today(), key = dayPool(day), F = FMTX[E.POOLS[key].fmt], pp = people(), st = ls.get("stats", true), done = board("daily", key, st, day);
-    const free = pp.filter((p) => !done.some((r) => r.pid === p.id)), rank = bestOf(done);
+    const day = today(), key = dayPool(day), F = FMTX[E.POOLS[key].fmt], pp = locals(), st = ls.get("stats", true), done = board("daily", key, st, day);
+    const free = meFirst(pp.filter((p) => !done.some((r) => r.pid === p.id))), rank = bestOf(done);
     view.innerHTML = `<section class="grass"><div class="wrap sec stackv"><p class="sm">Daily draft, ${niceDay(day)}</p><h1>Today's format: ${E.POOLS[key].name}</h1><p class="lead">${F[1]} Players are rated on their ${E.POOLS[key].short} record alone. Everyone gets the same eleven spins, two re-spins and the same rivals.</p><p class="sm">Tomorrow: ${E.POOLS[dayPool(tomorrow())].name}</p></div></section>
   <div class="wrap sec two"><div class="stackv"><h2>Stats on or off</h2>${statPick(st, "dstats")}<h2>Who is playing?</h2><div class="row">${free.map((p) => `<button class="pri" data-a="daily" data-v="${p.id}">${esc(p.name)}</button>`).join("") || (pp.length ? `<p>Everyone saved here has played today with stats ${st ? "on" : "off"}. Challenge a score to go again.</p>` : "")}</div><form class="row" data-f="dailynew"><input id="dname" aria-label="New person" placeholder="Add a person" maxlength="24" autocomplete="off"><button>Add and play</button></form><p class="sm mute">Your first go counts on the daily table. Later goes count on this draft's own table.</p></div>
   <div class="stackv"><h2>Today's table, stats ${st ? "on" : "off"}</h2>${rank.length ? `<div>${rank.map(rankRow2).join("")}</div>` : '<p class="mute">Be the first to post a score today.</p>'}</div></div>`;
@@ -5278,7 +5490,7 @@ var _a, _b;
     var _a2;
     quiet();
     const P = POOL = await pool(c.pool), key = (_a2 = extra.key) != null ? _a2 : uid(), r = E.rng(E.hash(key)), n = c.seats.length;
-    const seats = c.seats.map((s, i) => ({ cpu: !!s.cpu, pid: s.pid || null, name: seatName(s, i, c.seats), team: teamName(s, i, c.seats), col: s.cpu ? ["#5b6f63", "#8a6d3b", "#4f6d8f", "#87506b", "#3e7f76", "#7a7a33", "#74589a", "#9b5a3c", "#57636c"][i % 9] : DB.people[s.pid].col, sq: [], slot: MODES[c.mode].solo ? i + (extra.slot0 || 0) : i, purse: c.mode === "cap" ? c.R.cap : c.R.purse, rr: c.R.rerolls }));
+    const seats = c.seats.map((s, i) => __spreadProps(__spreadValues({ cpu: !!s.cpu }, s.remote ? { remote: true } : {}), { pid: s.pid || null, name: s.remote ? s.remote.name : seatName(s, i, c.seats), team: teamName(s, i, c.seats), col: s.remote ? COLS[E.hash(s.remote.pid) % COLS.length] : s.cpu ? ["#5b6f63", "#8a6d3b", "#4f6d8f", "#87506b", "#3e7f76", "#7a7a33", "#74589a", "#9b5a3c", "#57636c"][i % 9] : DB.people[s.pid].col, sq: [], slot: MODES[c.mode].solo ? i + (extra.slot0 || 0) : i, purse: c.mode === "cap" ? c.R.cap : c.R.purse, rr: c.R.rerolls }));
     let ord = MODES[c.mode].solo ? E.order(n, 11, "linear") : E.order(n, 11, c.R.order);
     if (c.mode === "snake" && c.R.first === "random") {
       const m = r.shuffle(seats.map((_, i) => i));
@@ -5322,8 +5534,7 @@ var _a, _b;
   const cur = () => G.seats[G.ord[Math.min(G.turn, G.ord.length - 1)]];
   VIEWS.draft = async () => {
     if (!G) return go2("play");
-    if (G.phase === "line") return go2("lineup");
-    if (G.phase === "done") return go2("result");
+    if (G.phase !== "draft") return go2(phaseRoute());
     POOL = await pool(G.pool);
     if (POOL.stamp !== G.stamp) {
       G = null;
@@ -5355,7 +5566,7 @@ var _a, _b;
   };
   VIEWS.lineup = async () => {
     if (!G || G.phase === "draft") return go2(G ? "draft" : "play");
-    if (G.phase === "done") return go2("result");
+    if (G.phase !== "line") return go2(phaseRoute());
     POOL = await pool(G.pool);
     const hs = G.seats.filter((s2) => !s2.cpu), s = mySeat(), sq = s.ord.map((i) => POOL.P[i]), lim = POOL.fmt !== "test", gr = G.R.pitch === "grounds", what = G.R.comp === "series" ? "series" : "season";
     if (!s.bo) {
@@ -5451,7 +5662,7 @@ var _a, _b;
         const b = ms.map((m) => [m, Math.max(0, ...l0.filter((r) => r.pid === p.id && r.mode === m).map((r) => r.score))]);
         return { p, b, n: b.filter((x) => x[1]).length, s: b.reduce((a, x) => a + x[1], 0) };
       }).filter((x) => x.s).sort((a, b) => b.s - a.s), mx = ((_b2 = tot[0]) == null ? void 0 : _b2.s) || 1;
-      body = `<p class="mute">Your best score in each draft type, added together. Playing more types is the way up.</p>${tot.length ? `<div>${tot.map((x, i) => `<button class="rk" data-a="person" data-v="${x.p.id}"><span class="num">${i + 1}</span><span><b>${esc(x.p.name)}</b> <span class="mute">${x.n} of ${st ? 7 : 6} types</span><span class="stackbar">${x.b.filter((y) => y[1]).map(([m, v]) => `<i title="${MODES[m].name}: ${v}" style="width:${v / mx * 100}%;background:${TCOL[m]}"></i>`).join("")}</span></span><span class="num">${fmt(x.s)}</span></button>`).join("")}</div><div class="row sm">${ms.map((m) => `<span class="row" style="gap:5px"><span class="dot" style="width:12px;height:12px;background:${TCOL[m]}"></span>${MODES[m].name}</span>`).join("")}</div>` : ""}`;
+      body = `<p class="mute">Your best score in each draft type, added together. Playing more types is the way up.</p>${tot.length ? `<div>${tot.map((x, i) => `<button class="rk" data-a="person" data-v="${x.p.id}"><span class="num">${i + 1}</span><span><b>${esc(x.p.name)}</b> <span class="mute">played ${x.n} of the ${st ? 7 : 6} draft types</span><span class="stackbar">${x.b.filter((y) => y[1]).map(([m, v]) => `<i title="${MODES[m].name}: ${v}" style="width:${v / mx * 100}%;background:${TCOL[m]}"></i>`).join("")}</span></span><span class="num">${fmt(x.s)}</span></button>`).join("")}</div><div class="row sm">${ms.map((m) => `<span class="row" style="gap:5px"><span class="dot" style="width:12px;height:12px;background:${TCOL[m]}"></span>${MODES[m].name}</span>`).join("")}</div>` : ""}`;
       if (!tot.length) body = "";
     } else {
       let l = l0.filter((r) => r.mode === t);
@@ -5477,18 +5688,56 @@ var _a, _b;
     return s.some((r, i) => i > 1 && r.champ && s[i - 1].champ && s[i - 2].champ);
   }], ["Second sight", (l) => l.some((r) => r.mode === "blind" && r.score >= 650)], ["Wooden spoon", (l) => l.some((r) => r.rec[0] <= 1)], ["Regular", (l) => l.length >= 25], ["Giant killer", (l) => l.some((r) => r.ch && r.ch.pid !== r.pid && r.score > r.ch.score)], ["From memory", (l) => l.some((r) => r.stats === false && r.score >= 600)]];
   const stats = (id) => {
-    const l = runs().filter((r) => r.pid === id), c = {};
+    const l = runs().filter((r) => r.pid === id).sort((x, y) => String(x.at).localeCompare(String(y.at))), c = {};
     l.forEach((r) => (r.sq || []).forEach((n) => c[n] = (c[n] || 0) + 1));
-    const w = l.reduce((a, r) => a + r.rec[0], 0), p = l.reduce((a, r) => a + r.rec[0] + r.rec[1] + r.rec[2], 0), f = Object.entries(c).sort((a, b) => b[1] - a[1])[0];
-    return { l, beat: l.filter((r) => r.ch && r.ch.pid !== id && r.score > r.ch.score).length, best: Math.max(0, ...l.map((r) => r.score)), titles: l.filter((r) => r.champ).length, win: p ? Math.round(w / p * 100) : 0, fav: f && f[1] > 1 ? f : null, bad: BADGE.filter((b) => l.length && b[1](l)).map((b) => b[0]) };
+    const sum = (f2) => l.reduce((a, r) => a + (f2(r) || 0), 0), w = sum((r) => r.rec[0]), lo = sum((r) => r.rec[1]), d = sum((r) => r.rec[2]), p = w + lo + d, picks = Object.entries(c).sort((a, b) => b[1] - a[1]), f = picks[0];
+    const xs = l.filter((r) => r.xi), hi = l.filter((r) => r.hi).sort((x, y) => y.hi[1] - x.hi[1])[0], bb = l.filter((r) => r.bbf).sort((x, y) => y.bbf[1] - x.bbf[1] || x.bbf[2] - y.bbf[2])[0], ch = l.filter((r) => r.ch && r.ch.pid !== id);
+    const modes = Object.keys(MODES).map((m) => [m, l.filter((r) => r.mode === m)]).filter((x) => x[1].length).map(([m, q]) => [MODES[m].name, Math.max(...q.map((r) => r.score)), q.length]).sort((x, y) => y[1] - x[1]);
+    const pools2 = Object.keys(E.POOLS).map((k) => [k, l.filter((r) => r.pool === k)]).filter((x) => x[1].length).map(([k, q]) => [E.POOLS[k].short, Math.round(q.reduce((s, r) => s + r.score, 0) / q.length), q.length]).sort((x, y) => y[1] - x[1]);
+    return {
+      l,
+      w,
+      lo,
+      d,
+      beat: ch.filter((r) => r.score > r.ch.score).length,
+      lost: ch.filter((r) => r.score < r.ch.score).length,
+      best: Math.max(0, ...l.map((r) => r.score)),
+      avg: l.length ? Math.round(sum((r) => r.score) / l.length) : 0,
+      titles: l.filter((r) => r.champ).length,
+      finals: l.filter((r) => (r.champ || r.runner) && r.comp !== "series").length,
+      win: p ? Math.round(w / p * 100) : 0,
+      fav: f && f[1] > 1 ? f : null,
+      picks: picks.filter((x) => x[1] > 1).slice(0, 3),
+      xi: xs.length ? (xs.reduce((s, r) => s + r.xi, 0) / xs.length).toFixed(1) : "",
+      off: Math.max(0, ...l.filter((r) => !statsOn(r)).map((r) => r.score)),
+      last: l.slice(-5).map((r) => r.score).reverse(),
+      hi,
+      bb,
+      modes,
+      pools: pools2,
+      bad: BADGE.filter((b) => l.length && b[1](l)).map((b) => b[0])
+    };
   };
   VIEWS.people = async () => {
-    const pp = people();
-    view.innerHTML = `<section class="grass"><div class="wrap sec stackv"><h1>People</h1><p class="lead">Everyone who drafts here, with their results and badges.</p><form class="row" data-f="addperson"><input id="pname" aria-label="Name" placeholder="Name" maxlength="24" autocomplete="off"><button class="onG">Add person</button></form></div></section>
+    const pp = people(), rank = pp.map((p) => [p.id, stats(p.id).best]).sort((x, y) => y[1] - x[1]).map((x) => x[0]);
+    view.innerHTML = `<section class="grass"><div class="wrap sec stackv"><h1>People</h1><p class="lead">Everyone who drafts here, with their results and badges. A name stays with the phone that first used it.</p><form class="row" data-f="addperson"><input id="pname" aria-label="Name" placeholder="Name" maxlength="24" autocomplete="off"><button class="onG">Add person</button></form></div></section>
   <div class="wrap sec">${pp.length ? `<div class="ppl">${pp.map((p) => {
       var _a2;
       const s = stats(p.id);
-      return `<article class="panel stackv"><div class="row"><span style="width:54px">${shirt2(/^#[0-9a-f]{6}$/i.test(p.col) ? p.col : "#4b5d53", esc(((_a2 = String(p.name)[0]) == null ? void 0 : _a2.toUpperCase()) || ""))}</span><h2>${esc(p.name)}</h2></div><div class="facts">${[["Drafts", s.l.length], ["Best", s.best], ["Titles", s.titles], ["Won", s.win + "%"]].map(([k, v]) => `<div><b class="num">${v}</b><span>${k}</span></div>`).join("")}</div>${s.fav ? `<p class="sm">Most picked: <b>${esc(s.fav[0])}</b>, ${s.fav[1]} times</p>` : ""}${s.beat ? `<p class="sm">Challenges won: <b>${s.beat}</b></p>` : ""}<div class="bdg">${s.bad.map((b) => `<span>${b}</span>`).join("")}</div><div class="row"><button class="tiny" data-a="person" data-v="${p.id}">Results</button><button class="tiny ghost" data-a="edit" data-v="${p.id}">Edit</button></div></article>`;
+      return `<article class="panel stackv"><div class="row"><span style="width:54px">${shirt2(/^#[0-9a-f]{6}$/i.test(p.col) ? p.col : "#4b5d53", esc(((_a2 = String(p.name)[0]) == null ? void 0 : _a2.toUpperCase()) || ""))}</span><div><h2>${esc(p.name)}</h2><span class="sm mute">${p.ext ? "Plays on another phone" : "Plays on this phone"}</span></div></div><div class="facts">${[["Drafts", s.l.length], ["Best score", s.best], ["Average score", s.avg], ["Titles", s.titles]].map(([k, v]) => `<div><b class="num">${v}</b><span>${k}</span></div>`).join("")}</div>${s.l.length ? `<dl class="pstat">${[
+        ["Matches", `Won ${s.w}, lost ${s.lo}${s.d ? `, drew ${s.d}` : ""} (${s.win}% won)`],
+        ["Rank", `${ordn(rank.indexOf(p.id) + 1)} of ${rank.length} on best score`],
+        s.finals ? ["Finals", `${s.titles} won of ${s.finals} reached`] : 0,
+        s.xi ? ["Average XI rating", s.xi] : 0,
+        ["Best by draft", s.modes.map((m) => `${esc(m[0])} ${m[1]}`).join(", ")],
+        ["Average by format", s.pools.map((m) => `${esc(m[0])} ${m[1]}`).join(", ")],
+        s.off ? ["Best with stats off", s.off] : 0,
+        s.last.length > 1 ? ["Latest scores", s.last.join(", ")] : 0,
+        s.picks.length ? ["Most picked", s.picks.map((x) => `${esc(x[0])} (${x[1]})`).join(", ")] : 0,
+        s.hi ? ["Biggest innings", `${esc(s.hi.hi[0])} ${s.hi.hi[1]}`] : 0,
+        s.bb ? ["Best bowling", `${esc(s.bb.bbf[0])} ${s.bb.bbf[1]}/${s.bb.bbf[2]}`] : 0,
+        s.beat + s.lost ? ["Challenges", `Won ${s.beat}, lost ${s.lost}`] : 0
+      ].filter(Boolean).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}<div class="bdg">${s.bad.map((b) => `<span>${b}</span>`).join("")}</div><div class="row"><button class="tiny" data-a="person" data-v="${p.id}">Results</button>${p.ext ? "" : `<button class="tiny ghost" data-a="edit" data-v="${p.id}">Edit</button>`}</div></article>`;
     }).join("")}</div>` : '<div class="empty"><h3>Nobody here yet</h3><p>Add a name above, or start a draft and add people there.</p></div>'}<p class="savenote sm mute" style="margin-top:20px">${saveNote()}</p></div>`;
   };
   const open = (h) => {
@@ -5699,12 +5948,185 @@ ${LINK}#${await encodeRun(r)}`;
       }
     }
   };
+  const rapi = (path, body) => fetch(`${BOARD}/rooms/${path}.json`, body === void 0 ? { cache: "no-store" } : { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.ok ? r.json() : Promise.reject(r.status));
+  const jp = (s) => {
+    try {
+      return typeof s === "string" ? JSON.parse(s) : null;
+    } catch (e) {
+      return null;
+    }
+  };
+  const arr = (o) => Array.isArray(o) ? o : o && typeof o === "object" ? Object.keys(o).reduce((a, k) => {
+    if (/^\d+$/.test(k)) a[+k] = o[k];
+    return a;
+  }, []) : [];
+  const ROOM = { code: "", room: null, sig: "", err: 0, timer: 0, pt: 0, busy: false, gen: 0 };
+  const cleanR = (R) => {
+    const o = {};
+    for (const k of Object.keys(R || {})) if (k in base && typeof R[k] === typeof base[k] && Array.isArray(R[k]) === Array.isArray(base[k])) o[k] = R[k];
+    return o;
+  };
+  const roomLabel = (m) => `${MODES[m.mode].name}, ${E.POOLS[m.pool].name}, stats ${m.R && m.R.stats === false ? "off" : "on"}`;
+  const mySeatIn = (code, room) => {
+    const s = ls.get("room", null);
+    return s && s.code === code && room.seats[s.me] && room.seats[s.me].pid === s.pid ? s.me : -1;
+  };
+  async function roomPoll() {
+    clearTimeout(ROOM.timer);
+    if (route() !== "room") return;
+    const code = ROOM.code, gen = ++ROOM.gen;
+    let raw = null, ok = true;
+    try {
+      raw = await rapi(code);
+    } catch (e) {
+      ok = false;
+    }
+    if (route() !== "room" || ROOM.code !== code || gen !== ROOM.gen) return;
+    if (ok) {
+      const s = JSON.stringify(raw);
+      if (s !== ROOM.sig) {
+        ROOM.sig = s;
+        ROOM.room = parseRoom2(raw) || { meta: null, seats: [], picks: [], lines: [] };
+        const f = document.activeElement, typing = f && f.id === "rname" && f.value;
+        if (!typing || ROOM.room.meta && ROOM.room.meta.state === "draft") drawLobby2();
+      }
+    } else if (!ROOM.room) {
+      ROOM.err = 1;
+      drawLobby2();
+    }
+    ROOM.timer = setTimeout(roomPoll, 2500);
+  }
+  VIEWS.room = async () => {
+    const code = (location.hash.split("-")[1] || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+    if (!BOARD) {
+      view.innerHTML = '<div class="wrap sec"><div class="empty"><h2>Online rooms run on the website</h2><p>Open the game at its website address to join a room.</p></div></div>';
+      return;
+    }
+    if (G && G.online && G.online.code === code && G.phase !== "done") return go2(G.phase === "draft" ? "draft" : G.phase === "line" ? "lineup" : "wait");
+    if (ROOM.code !== code) {
+      ROOM.code = code;
+      ROOM.room = null;
+      ROOM.sig = "";
+      ROOM.err = 0;
+    }
+    drawLobby2();
+    roomPoll();
+  };
+  async function joinRoom(pid) {
+    const code = ROOM.code, room = ROOM.room, p = DB.people[pid];
+    if (!room || !room.meta || !p) return;
+    const was = room.seats.findIndex((s) => s.pid === pid);
+    if (was >= 0) {
+      ls.set("room", { code, me: was, pid });
+      ROOM.sig = "";
+      return roomPoll();
+    }
+    for (let i = room.seats.length; i < 10; i++) {
+      try {
+        await rapi(`${code}/seats/${i}`, JSON.stringify({ pid, name: p.name, team: "" }));
+        ls.set("room", { code, me: i, pid });
+        break;
+      } catch (e) {
+        if (e !== 401 && e !== 403) {
+          toast("Could not join. Check your connection.");
+          break;
+        }
+      }
+    }
+    ROOM.sig = "";
+    roomPoll();
+  }
+  const netMine = () => cur() === G.seats[G.online.me];
+  async function netPoll() {
+    clearTimeout(ROOM.pt);
+    if (ROOM.busy || !G || !G.online || G.online.solo || G.phase !== "draft") return;
+    ROOM.busy = true;
+    let p = null;
+    try {
+      p = arr(await rapi(G.online.code + "/picks"));
+    } catch (e) {
+    }
+    ROOM.busy = false;
+    if (!G || !G.online || G.phase !== "draft") return;
+    let k = 0;
+    while (p && G.turn < G.ord.length && p[G.turn] != null) {
+      const s = cur();
+      let i = p[G.turn];
+      unstick2(s);
+      if (!Number.isInteger(i) || !POOL.P[i] || taken().has(i) || why(s, POOL.P[i])) i = netAutoIdx2();
+      if (i < 0) {
+        G.turn = G.ord.length;
+        break;
+      }
+      s.sq.push(i);
+      G.log.push({ s: G.seats.indexOf(s), i });
+      UI.last = i;
+      G.turn++;
+      k++;
+    }
+    if (k) {
+      keepGame();
+      UI.see = null;
+      if (G.turn >= G.ord.length) return finish2();
+      if (route() === "draft") {
+        const f = document.activeElement;
+        if (f && f.id === "q") {
+          const me = G.seats[G.online.me];
+          LIST = avail(me);
+          LBTN = netMine();
+          LSEAT = me;
+          relist();
+          drawSide2();
+          const w = $("#who");
+          if (w) w.textContent = whoText();
+        } else {
+          const y = scrollY;
+          drawRoom2();
+          scrollTo(0, y);
+        }
+        netArm2();
+      }
+    }
+    if (route() === "draft") ROOM.pt = setTimeout(netPoll, 1500);
+  }
+  const whoText = () => {
+    const s = cur();
+    return G.online && !G.online.solo ? netMine() ? "Your pick" : (s.remote ? s.name : s.team) + " picking" : "";
+  };
+  VIEWS.wait = async () => {
+    if (!G || !G.online || G.phase !== "wait") return go2(G ? G.phase === "done" ? "result" : G.phase === "line" ? "lineup" : "draft" : "play");
+    POOL = await pool(G.pool);
+    view.innerHTML = `<section class="grass"><div class="wrap sec stackv"><p class="sm">Room ${esc(G.online.code)}</p><h1>Tactics sent</h1><p class="lead">The season starts on every phone as soon as everyone has sent theirs.</p><div class="stackv" id="waitlist"><p>Checking who is ready.</p></div></div></section>`;
+    waitPoll();
+  };
+  async function waitPoll() {
+    clearTimeout(ROOM.timer);
+    if (route() !== "wait" || !G || G.phase !== "wait") return;
+    const o = G.online;
+    let room = null;
+    try {
+      room = parseRoom2(await rapi(o.code));
+    } catch (e) {
+    }
+    if (route() !== "wait" || !G || G.phase !== "wait") return;
+    if (room && room.meta) {
+      const s = mySeat(), L = room.lines;
+      if (L[o.seat] == null) rapi(`${o.code}/lines/${o.seat}`, JSON.stringify({ o: s.ord, b: s.bo, d: s.death, c: s.cap, h: s.home })).catch(() => {
+      });
+      const need = Array.from({ length: o.n }, (_, i) => i).filter((i) => L[i] == null);
+      if (!need.length) return netSeason2(room);
+      UI.need = need;
+      const el = $("#waitlist");
+      if (el) el.innerHTML = `<p>Waiting for ${need.map((i) => esc(room.seats[i] ? room.seats[i].name : "a player")).join(", ")}.</p>${o.host && !need.includes(o.seat) ? '<div><button class="lineG" data-a="skipwait">Start without them</button></div>' : ""}`;
+    }
+    ROOM.timer = setTimeout(waitPoll, 2500);
+  }
   const ACT = {
     mode: (v) => {
       cfg = null;
       go2(v === "daily" ? "setup-daily" : "setup-" + v);
     },
-    resume: () => go2(G.phase === "line" ? "lineup" : "draft"),
+    resume: () => go2(phaseRoute()),
     retry: () => render(),
     set: (v, b) => {
       const k = b.dataset.k, o = cfg.R[k];
@@ -5853,6 +6275,7 @@ ${LINK}#${await encodeRun(r)}`;
       render();
     },
     season: () => {
+      if (G.online) return netSubmit2();
       G.phase = "done";
       UI = {};
       RES = null;
@@ -5924,6 +6347,55 @@ ${s.ord.map((i) => POOL.P[i].n).join(", ")}`;
     },
     invite: () => copyOut2(`First Pick XI: today's draft is ${E.POOLS[dayPool(today())].name}. Same spins for everyone, so let's see who picks the best XI.
 ${LINK}#setup-daily`, "Invite copied. Paste it into your group chat."),
+    mkroom: async () => {
+      const h = cfg.seats.find((s) => !s.cpu);
+      if (!h || !DB.people[h.pid]) return toast("Add yourself first.");
+      ls.set("cfg-" + cfg.mode, cfg);
+      const L = "BCDFGHJKLMNPQRSTVWXZ", code = Array.from({ length: 4 }, () => L[Math.random() * L.length | 0]).join("");
+      try {
+        if (await rapi(code + "/meta")) return ACT.mkroom();
+        await rapi(code + "/meta", JSON.stringify({ v: EV, mode: cfg.mode, pool: cfg.pool, R: cfg.R, key: uid(), host: h.pid, state: "lobby", cpus: MODES[cfg.mode].solo ? 0 : cfg.seats.filter((s) => s.cpu).length }));
+        await rapi(code + "/seats/0", JSON.stringify({ pid: h.pid, name: DB.people[h.pid].name, team: "" }));
+        ls.set("room", { code, me: 0, pid: h.pid });
+        go2("room-" + code);
+      } catch (e) {
+        toast("Online rooms are not switched on yet.");
+      }
+    },
+    joinroom: (v) => joinRoom(v),
+    startroom: async () => {
+      const room = ROOM.room, m = room && room.meta;
+      if (!m) return;
+      const solo = MODES[m.mode].solo, R0 = __spreadValues(__spreadValues({}, defaults(m.mode)), cleanR(m.R)), P0 = await pool(m.pool), tn = solo ? 1 : room.seats.length + (m.cpus || 0), fl = E.filterPool(P0, R0);
+      if (fl.length < tn * 13 || fl.filter((p) => p.k).length < tn * R0.minK * 1.2 || fl.filter((p) => p.bowls).length < tn * R0.minB * 1.15) return toast("Too few players fit these filters for this many teams. Make a room with wider filters.");
+      rapi(ROOM.code + "/meta", JSON.stringify(__spreadProps(__spreadValues({}, m), { state: "draft", n: room.seats.length }))).then(() => {
+        ROOM.sig = "";
+        roomPoll();
+      }, () => toast("Could not start. Check your connection."));
+    },
+    inviteroom: () => copyOut2(`Join my First Pick XI draft (${roomLabel(ROOM.room.meta)}). Room code ${ROOM.code}:
+${LINK}#room-${ROOM.code}`, "Invite copied. Paste it into your group chat."),
+    askjoin: () => open(`<h2>Join a room</h2><p>Type the four-letter code from the host, or open the invite link they sent.</p><form class="row" data-f="joincode"><input id="rcode" aria-label="Room code" placeholder="Code" maxlength="4" autocapitalize="characters" autocomplete="off" style="width:120px;text-transform:uppercase"><button class="pri">Find room</button></form>${close}`),
+    netauto: () => {
+      if (G.online && !netMine()) {
+        const i = netAutoIdx2();
+        if (i >= 0) netWrite2(i);
+      }
+    },
+    skipwait: () => {
+      const o = G.online;
+      Promise.all((UI.need || []).filter((i) => i !== o.seat).map((i) => rapi(`${o.code}/lines/${i}`, '{"x":1}').catch(() => {
+      }))).then(waitPoll);
+    },
+    iam: (v) => {
+      if (DB.people[v] && !DB.people[v].ext) ls.set("me", v);
+      render();
+    },
+    notme: () => {
+      ls.set("me", "-");
+      render();
+      scrollTo(0, 0);
+    },
     run: runBox2,
     person: personBox2,
     tdays: (v) => {
@@ -6028,7 +6500,11 @@ ${LINK}#setup-daily`, "Invite copied. Paste it into your group chat."),
     e.preventDefault();
     const f = e.target, i = f.querySelector("input"), v = i.value;
     if (!v.trim()) return i.focus();
-    if (f.dataset.f !== "paste" && bad2(v)) {
+    if (!["paste", "joincode", "savepreset"].includes(f.dataset.f) && nameTaken(v)) {
+      toast("That name belongs to someone on another phone. Pick a different one.");
+      return i.focus();
+    }
+    if (f.dataset.f !== "paste" && f.dataset.f !== "joincode" && bad2(v)) {
       i.value = "";
       toast("That name is not allowed. Pick another.");
       return i.focus();
@@ -6052,7 +6528,16 @@ ${LINK}#setup-daily`, "Invite copied. Paste it into your group chat."),
       const id = addPerson2(v);
       if (board("daily", "", ls.get("stats", true), today()).some((r) => r.pid === id)) return toast("They have already played today with this setting.");
       startDaily2(id);
-    }, chalnew: () => startChal2(f.dataset.v, addPerson2(v)), paste: () => {
+    }, iamnew: () => {
+      const id = addPerson2(v);
+      if (id) ls.set("me", id);
+      render();
+    }, chalnew: () => startChal2(f.dataset.v, addPerson2(v)), joinnew: () => joinRoom(addPerson2(v)), joincode: () => {
+      const c = v.toUpperCase().replace(/[^A-Z]/g, "");
+      if (c.length !== 4) return toast("Codes are four letters.");
+      dlg.close();
+      go2("room-" + c);
+    }, paste: () => {
       const m = v.match(/s-[a-z0-9]+(-[a-z0-9]+){30,}/);
       if (m) {
         i.value = "";
@@ -6077,7 +6562,7 @@ ${LINK}#setup-daily`, "Invite copied. Paste it into your group chat."),
   }, true);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && Date.now() - remote.at > 2e4) remote.sync();
-    if (document.hidden && route() === "draft" && (UI.dl || (G == null ? void 0 : G.mode) === "auction") && !UI.paused && (G == null ? void 0 : G.phase) === "draft") ACT.pause();
+    if (document.hidden && route() === "draft" && (UI.dl || (G == null ? void 0 : G.mode) === "auction") && !UI.paused && (G == null ? void 0 : G.phase) === "draft" && !G.online) ACT.pause();
   });
   addEventListener("hashchange", () => {
     if (dlg.open) dlg.close();
