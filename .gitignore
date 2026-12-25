@@ -1,0 +1,8 @@
+node_modules/
+__pycache__/
+src/dist/
+src/data/*.zip
+src/data/*.new
+src/data/*.pkl
+src/data/people.csv
+src/first-pick-xi

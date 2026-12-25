@@ -1,0 +1,56 @@
+name: Daily records update
+# Pulls the latest ball-by-ball files from Cricsheet, rebuilds every player's record, checks them, and republishes the site.
+# Runs just before midnight US Eastern, so each new daily draft starts on fresh records.
+on:
+  schedule:
+    - cron: '30 3 * * *'   # 23:30 Eastern in summer
+    - cron: '30 4 * * *'   # 23:30 Eastern in winter
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['src/**', '.github/workflows/daily.yml']
+permissions:
+  contents: write
+concurrency:
+  group: daily-records
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - id: gate
+        run: |
+          h=$(TZ=America/New_York date +%H)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$h" != "23" ]; then echo "go=no" >> "$GITHUB_OUTPUT"; else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.go == 'yes'
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.go == 'yes'
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.go == 'yes'
+        with: { node-version: '20' }
+      - name: Build
+        if: steps.gate.outputs.go == 'yes'
+        run: |
+          set -e
+          pip install --quiet pandas pyreadr
+          (cd src/tools && npm ci --silent)
+          sudo ln -s "$GITHUB_WORKSPACE/src" /home/claude
+          sh src/tools/fetch.sh /home/claude/data
+          cd src/tools
+          python agg.py > /dev/null
+          python agg_post.py
+          python build.py > /tmp/build.log || (tail -30 /tmp/build.log; exit 1)
+          grep -E "order kept|no longer built|merged" /tmp/build.log || true
+          python validate.py
+          python pack.py
+          FPX_OUT="$GITHUB_WORKSPACE" python site.py https://first-pick-xi-default-rtdb.firebaseio.com
+      - name: Publish
+        if: steps.gate.outputs.go == 'yes'
+        run: |
+          git config user.name "Mustafa"
+          git config user.email "mustafalone18@users.noreply.github.com"
+          git add index.html src/app/data src/tools/names.json
+          if git diff --cached --quiet; then echo "No new matches today."; else git commit -qm "Daily records update" && git push; fi
