@@ -1,10 +1,9 @@
 name: Daily records update
 # Pulls the latest ball-by-ball files from Cricsheet, rebuilds every player's record, checks them, and republishes the site.
-# Runs just before midnight US Eastern, so each new daily draft starts on fresh records.
+# Runs between 9pm and midnight US Eastern, so each new daily draft starts on fresh records.
 on:
   schedule:
-    - cron: '30 3 * * *'   # 23:30 Eastern in summer
-    - cron: '30 4 * * *'   # 23:30 Eastern in winter
+    - cron: '17 * * * *'   # GitHub starts timed jobs late, sometimes by hours, so this knocks every hour and the step below lets through only the late-evening ones
   workflow_dispatch:
   push:
     branches: [main]
@@ -22,7 +21,7 @@ jobs:
       - id: gate
         run: |
           h=$(TZ=America/New_York date +%H)
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "$h" != "23" ]; then echo "go=no" >> "$GITHUB_OUTPUT"; else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$h" != "21" ] && [ "$h" != "22" ] && [ "$h" != "23" ]; then echo "go=no" >> "$GITHUB_OUTPUT"; else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
         if: steps.gate.outputs.go == 'yes'
       - uses: actions/setup-python@v5
