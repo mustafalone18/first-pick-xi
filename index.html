@@ -7009,8 +7009,9 @@ var _a, _b;
     ${bad3 ? `<p style="color:var(--red);font-weight:600">${esc(bad3)}</p>` : ""}<button class="pri" data-a="start" ${bad3 ? "disabled" : ""}>Start the draft</button>${BOARD && m !== "auction" ? `<button data-a="mkroom" ${bad3 && !/series|Semi|two teams|remove a team/.test(bad3) ? "disabled" : ""}>Create online room</button><p class="sm mute">An online room lets friends ${multi ? "pick" : "draft"} on their own phones, under every rule set on this page. ${multi ? "Computer teams you add here stay in." : ""}</p>` : ""}</aside></div></div>`;
   };
   const DAYP = ["odi", "test", "ipl", "t20i", "odiw", "test", "odi", "lg", "t20iw", "t20i"];
-  const DAYP2 = ["odi", "test", "ipl", "t20i", "lg", "test", "odi", "ipl", "t20i", "lg"];
-  const dayPool = (day) => (day >= "2026-12-27" ? DAYP2 : DAYP)[Math.floor(Date.UTC(...day.split("-").map((x, i) => i === 1 ? x - 1 : +x)) / 864e5) % DAYP.length];
+  const DAYP3 = ["test", "odi", "t20i", "test", "odi", "t20i", "test", "odi", "ipl", "test", "odi", "t20i", "test", "odi", "t20i", "test", "odi", "lg"];
+  const dayNo = (day) => Math.floor(Date.UTC(...day.split("-").map((x, i) => i === 1 ? x - 1 : +x)) / 864e5);
+  const dayPool = (day) => day >= "2026-12-27" ? DAYP3[(dayNo(day) - dayNo("2026-12-27") + 1) % DAYP3.length] : DAYP[dayNo(day) % DAYP.length];
   const tomorrow = () => {
     const [y, m, d] = today().split("-").map(Number), t = new Date(y, m - 1, d + 1);
     return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
@@ -7474,7 +7475,7 @@ var _a, _b;
     }
     return OLD4;
   };
-  const voided = (r) => r.mode === "daily" && (r.day === "2026-12-25" && (r.ev || 0) < 5 || r.day >= "2026-12-27" && (r.pool === "odiw" || r.pool === "t20iw"));
+  const voided = (r) => r.mode === "daily" && (r.day === "2026-12-25" && (r.ev || 0) < 5 || r.day >= "2026-12-27" && (r.pool === "odiw" || r.pool === "t20iw") || r.day === "2026-12-27" && r.pool !== "odi");
   async function decodeRun(code) {
     const f = code.replace(/^s-/, "").split("-");
     if (f.length !== 35 || !(+f[0] >= 4 && +f[0] <= EV) || E.hash(f.slice(0, 34).join("-") + "/fpx").toString(36) !== f[34]) return null;

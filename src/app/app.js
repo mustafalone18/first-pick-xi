@@ -281,9 +281,11 @@ function preset(n) { const p = PRE.find(x => x[0] === n); cfg.R = {...defaults(c
 
 /* ================= starting a game ================= */
 const DAYP = ['odi', 'test', 'ipl', 't20i', 'odiw', 'test', 'odi', 'lg', 't20iw', 't20i'];
-/* from 27 December 2026 the daily draft is men's formats only; earlier days keep the format they had */
-const DAYP2 = ['odi', 'test', 'ipl', 't20i', 'lg', 'test', 'odi', 'ipl', 't20i', 'lg'];
-const dayPool = day => (day >= '2026-12-27' ? DAYP2 : DAYP)[Math.floor(Date.UTC(...day.split('-').map((x, i) => i === 1 ? x - 1 : +x)) / 864e5) % DAYP.length];
+/* From 27 December 2026 the daily draft is men's formats only and runs Test, ODI, T20, repeat. Two T20 days in three are internationals;
+   the third is a league day, alternating IPL and the other leagues. Earlier days keep the format they had. */
+const DAYP3 = ['test', 'odi', 't20i', 'test', 'odi', 't20i', 'test', 'odi', 'ipl', 'test', 'odi', 't20i', 'test', 'odi', 't20i', 'test', 'odi', 'lg'];
+const dayNo = day => Math.floor(Date.UTC(...day.split('-').map((x, i) => i === 1 ? x - 1 : +x)) / 864e5);
+const dayPool = day => day >= '2026-12-27' ? DAYP3[(dayNo(day) - dayNo('2026-12-27') + 1) % DAYP3.length] : DAYP[dayNo(day) % DAYP.length];
 const tomorrow = () => { const [y, m, d] = today().split('-').map(Number), t = new Date(y, m - 1, d + 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
 async function dailyStart() {
   if (!fresh()) return;
@@ -845,7 +847,7 @@ async function encodeRun(r) {
 let OLD4 = null;
 const old4 = () => { if (!OLD4) { try { OLD4 = JSON.parse(document.getElementById('old4').textContent); } catch (e) { OLD4 = {}; } } return OLD4; };
 /* 25 December's daily was wiped when the player pools were rebuilt that day: scores made on the old pools do not count */
-const voided = r => r.mode === 'daily' && ((r.day === '2026-12-25' && (r.ev || 0) < 5) || (r.day >= '2026-12-27' && (r.pool === 'odiw' || r.pool === 't20iw')));   /* and any daily played on a women's pool after the switch */
+const voided = r => r.mode === 'daily' && ((r.day === '2026-12-25' && (r.ev || 0) < 5) || (r.day >= '2026-12-27' && (r.pool === 'odiw' || r.pool === 't20iw')) || (r.day === '2026-12-27' && r.pool !== 'odi'));   /* 27 December was restarted as an ODI draft: scores from its earlier formats were wiped */   /* and any daily played on a women's pool after the switch */
 async function decodeRun(code) {
   const f = code.replace(/^s-/, '').split('-'); if (f.length !== 35 || !(+f[0] >= 4 && +f[0] <= EV) || E.hash(f.slice(0, 34).join('-') + '/fpx').toString(36) !== f[34]) return null;
   const mode = MKEYS[+f[1]], pk = PKEYS[+f[2]]; if (!mode || !pk || !/^[a-z0-9]{4,24}$/.test(f[27])) return null;
