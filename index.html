@@ -7205,8 +7205,8 @@ var _a, _b;
       body = `<p class="mute">Every score from every draft type, format and stats setting in one list. All of them are on the same 1,000-point scale.</p><div class="row">${seg("every", [[false, "Best per person"], [true, "Every score"]], !!UI.every, "tevery")}</div><div>${show.map((x, i) => rankRow2(x, i, true)).join("")}</div>`;
       if (!l.length) body = "";
     } else if (t === "career") {
-      const rows = people().map((p) => ({ p, s: stats(p.id) })).filter((x) => x.s.l.length).map((x) => __spreadProps(__spreadValues({}, x), { rt: x.s.rt })).sort((x, y) => y.rt - x.rt || y.s.avg - x.s.avg), mx = 100;
-      body = `<p class="mute">Every draft ever played counts here: every type, format and stats setting, repeats and challenges included. Each score is compared with par, the average score for that exact kind of draft: same type, format, stats setting and daily twist. The rating runs from 0 to 100. 50 means you score exactly par, and it moves slowly until you have played about five drafts, so easy and hard drafts are comparable.</p><div>${rows.map((x, i) => `<button class="rk" data-a="person" data-v="${x.p.id}"><span class="num">${i + 1}</span><span><b>${esc(x.p.name)}</b> <span class="mute">${x.s.l.length} draft${x.s.l.length === 1 ? "" : "s"}, average ${x.s.avg}, best ${x.s.best}, ${x.s.win}% of matches won, ${x.s.titles} title${x.s.titles === 1 ? "" : "s"}</span><span class="stackbar"><i style="width:${x.s.r100}%;background:var(--redbg)"></i></span></span><span class="num">${x.s.r100}</span></button>`).join("")}</div>`;
+      const rows = people().map((p) => ({ p, s: stats(p.id) })).filter((x) => x.s.l.length).map((x) => __spreadProps(__spreadValues({}, x), { rt: x.s.rt })).sort((x, y) => y.s.rated - x.s.rated || (x.s.rated ? y.rt - x.rt : y.s.l.length - x.s.l.length) || y.s.avg - x.s.avg), mx = 100, nr = rows.filter((x) => x.s.rated).length;
+      body = `<p class="mute">Every draft ever played counts here: every type, format and stats setting, repeats and challenges included. Each score is compared with par, the average score for that exact kind of draft: same type, format, stats setting and daily twist. The rating runs from 0 to 100, and 50 means you score exactly par, so easy and hard drafts are comparable. It is given after ${RATED} drafts.</p><div>${rows.map((x, i) => (i === nr && nr < rows.length ? `<p class="sm mute" style="margin:14px 0 4px">Not rated yet: fewer than ${RATED} drafts</p>` : "") + `<button class="rk" data-a="person" data-v="${x.p.id}"><span class="num">${x.s.rated ? i + 1 : "–"}</span><span><b>${esc(x.p.name)}</b> <span class="mute">${x.s.l.length} draft${x.s.l.length === 1 ? "" : "s"}, average ${x.s.avg}, best ${x.s.best}, ${x.s.win}% of matches won, ${x.s.titles} title${x.s.titles === 1 ? "" : "s"}</span><span class="stackbar"><i style="width:${x.s.rated ? x.s.r100 : x.s.l.length / RATED * 100}%;background:${x.s.rated ? "var(--redbg)" : "var(--mute)"}"></i></span></span><span class="num">${x.s.rated ? x.s.r100 : `<span class="sm mute" style="font-weight:400">${x.s.l.length} of ${RATED}</span>`}</span></button>`).join("")}</div>`;
       if (!rows.length) body = "";
     } else if (t === "all") {
       const tot = people().map((p) => {
@@ -7241,6 +7241,7 @@ var _a, _b;
   }], ["Second sight", (l) => l.some((r) => r.mode === "blind" && r.score >= 650)], ["Wooden spoon", (l) => l.some((r) => r.rec[0] <= 1)], ["Regular", (l) => l.length >= 25], ["Giant killer", (l) => l.some((r) => r.ch && r.ch.pid !== r.pid && r.score > r.ch.score)], ["From memory", (l) => l.some((r) => r.stats === false && r.score >= 600)]];
   let parC = null;
   const kindOf = (r) => [r.mode, r.pool, statsOn(r) ? 1 : 0, r.mode === "daily" && r.day >= TW0 ? 1 : 0].join("|");
+  const RATED = 10;
   const signed = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(Math.round(n));
   const stats = (id) => {
     const l = runs().filter((r) => r.pid === id).sort((x, y) => String(x.at).localeCompare(String(y.at))), c = {};
@@ -7252,6 +7253,7 @@ var _a, _b;
     const C = parCtx2(), vs = l.map(C.vs), mean = (q) => q.length ? q.reduce((s, x) => s + x, 0) / q.length : 0, sc = l.map((r) => r.score).sort((x, y) => x - y), tc = l.filter((r) => r.parts && r.parts.length === 3);
     const rt0 = mean(vs) * l.length / (l.length + 3);
     return {
+      rated: l.length >= RATED,
       rt: rt0,
       r100: l.length ? Math.max(0, Math.min(100, Math.round(50 + 50 * Math.tanh(rt0 / 150)))) : 0,
       vsPar: Math.round(mean(vs)),
@@ -7283,14 +7285,14 @@ var _a, _b;
     };
   };
   VIEWS.people = async () => {
-    const pp = people(), rank = pp.map((p) => [p.id, stats(p.id)]).filter((x) => x[1].l.length).sort((x, y) => y[1].rt - x[1].rt || y[1].avg - x[1].avg).map((x) => x[0]);
+    const pp = people(), rank = pp.map((p) => [p.id, stats(p.id)]).filter((x) => x[1].rated).sort((x, y) => y[1].rt - x[1].rt || y[1].avg - x[1].avg).map((x) => x[0]);
     view.innerHTML = `<section class="grass"><div class="wrap sec stackv"><h1>People</h1><p class="lead">Everyone who drafts here, with their results and badges. A name stays with the phone that first used it.</p></div></section>
   <div class="wrap sec">${pp.length ? `<div class="ppl">${pp.map((p) => {
       var _a2;
       const s = stats(p.id);
-      return `<article class="panel stackv"><div class="row"><span style="width:54px">${shirt2(/^#[0-9a-f]{6}$/i.test(p.col) ? p.col : "#4b5d53", esc(((_a2 = String(p.name)[0]) == null ? void 0 : _a2.toUpperCase()) || ""))}</span><div><h2>${esc(p.name)}</h2><span class="sm mute">${p.ext ? "Plays on another phone" : "Plays on this phone"}</span></div></div><div class="facts">${[["Drafts", s.l.length], ["Rating", s.l.length ? s.r100 : "n/a"], ["Best score", s.best], ["Average score", s.avg]].map(([k, v]) => `<div><b class="num">${v}</b><span>${k}</span></div>`).join("")}</div>${s.l.length ? `<dl class="pstat">${[
+      return `<article class="panel stackv"><div class="row"><span style="width:54px">${shirt2(/^#[0-9a-f]{6}$/i.test(p.col) ? p.col : "#4b5d53", esc(((_a2 = String(p.name)[0]) == null ? void 0 : _a2.toUpperCase()) || ""))}</span><div><h2>${esc(p.name)}</h2><span class="sm mute">${p.ext ? "Plays on another phone" : "Plays on this phone"}</span></div></div><div class="facts">${[["Drafts", s.l.length], ["Rating", s.rated ? s.r100 : "–"], ["Best score", s.best], ["Average score", s.avg]].map(([k, v]) => `<div><b class="num">${v}</b><span>${k}</span></div>`).join("")}</div>${s.l.length ? `<dl class="pstat">${[
         ["Matches", `Won ${s.w}, lost ${s.lo}${s.d ? `, drew ${s.d}` : ""} (${s.win}% won)`],
-        ["Rank", `${ordn(rank.indexOf(p.id) + 1)} of ${rank.length} on rating`],
+        s.rated ? ["Rank", `${ordn(rank.indexOf(p.id) + 1)} of ${rank.length} on rating`] : ["Rating", `Shown after ${RATED} drafts. ${RATED - s.l.length} to go`],
         ["Against par", `${signed(s.vsPar)} points a draft`],
         s.finals ? ["Finals", `${s.titles} won of ${s.finals} reached`] : 0,
         s.xi ? ["Average XI rating", s.xi] : 0,
@@ -7405,9 +7407,9 @@ var _a, _b;
       if (st.nat && (st.nat[2] == null || st.nat[1] - st.nat[2] >= 0.08)) style.push(li(`Leans to ${esc(st.nat[0])}`, `${pc(st.nat[1])} of picks${st.nat[2] == null ? "" : `, group ${pc(st.nat[2])}`}`));
       if (st.sig.length) style.push(li("Signature picks", st.sig.map((x) => `${esc(x[0])} (${x[1]} times)`).join(", ")));
     }
-    const prof = !n ? "" : `<p class="sm mute">From ${n} draft${n === 1 ? "" : "s"}.${n < 5 ? " Early days: this settles after about five." : ""}</p>
-    <div class="facts" style="grid-template-columns:repeat(3,minmax(0,1fr))">${tile("Rating", s.r100, "out of 100")}${tile("XI quality", s.xi || "n/a", C.gx && s.xi ? `group ${C.gx.toFixed(1)}` : "")}${tile("Tactics", signed(s.tact))}</div>
-    <details class="sm"><summary>What these mean</summary><p><b>Rating</b> runs from 0 to 100, and 50 is par: scoring exactly the average for the same kind of draft. It moves slowly at first and counts fully after about five drafts. They average ${signed(s.vsPar)} points against par.</p><p><b>XI quality</b> is the average rating of the teams they pick.</p><p><b>Tactics</b> is the results points won beyond what teams of that quality usually get, from batting order, bowling plan and home ground.</p></details>
+    const prof = !n ? "" : `<p class="sm mute">From ${n} draft${n === 1 ? "" : "s"}.${n < RATED ? ` The rating appears after ${RATED} drafts; the rest is early days until then.` : ""}</p>
+    <div class="facts" style="grid-template-columns:repeat(3,minmax(0,1fr))">${tile("Rating", s.rated ? s.r100 : "–", s.rated ? "out of 100" : `after ${RATED} drafts`)}${tile("XI quality", s.xi || "n/a", C.gx && s.xi ? `group ${C.gx.toFixed(1)}` : "")}${tile("Tactics", signed(s.tact))}</div>
+    <details class="sm"><summary>What these mean</summary><p><b>Rating</b> runs from 0 to 100, and 50 is par: scoring exactly the average for the same kind of draft. It is only shown once someone has played ${RATED} drafts. They average ${signed(s.vsPar)} points against par.</p><p><b>XI quality</b> is the average rating of the teams they pick.</p><p><b>Tactics</b> is the results points won beyond what teams of that quality usually get, from batting order, bowling plan and home ground.</p></details>
     ${facts.length ? `<h3>Where they are strong</h3><ul class="plain">${facts.join("")}</ul>` : ""}${style.length ? `<h3>How they draft</h3><ul class="plain">${style.join("")}</ul>` : ""}
     ${hh.length ? `<h3>Head to head</h3><ul class="plain">${hh.slice(0, 8).map(([pid, x]) => li(esc(DB.people[pid].name), `won ${x[0]}, lost ${x[1]}${x[2] ? `, level ${x[2]}` : ""} on drafts you have both played`)).join("")}</ul>` : ""}<h3>Best by draft type</h3>`;
     open(`<h2>${esc(p.name)}</h2>${prof}${s.l.length ? `<div class="mets">${Object.keys(MODES).filter((m) => s.l.some((r) => r.mode === m)).map((m) => {
